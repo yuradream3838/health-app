@@ -258,7 +258,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.99"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.100"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -699,7 +699,7 @@ const DRINK_TYPES = [
 ];
 
 const FOOD_CATS = [
-  {id:"grain",   label:"穀物・主食",   emoji:"🌾", items:["玄米","そば","小麦","カレー"]},
+  {id:"grain",   label:"穀物・主食",   emoji:"🌾", items:["玄米","そば","小麦"]},
   {id:"protein", label:"たんぱく質",   emoji:"🥩", items:["納豆","豆腐","鶏肉","豚肉","牛肉","レバー","卵"]},
   {id:"seafood", label:"魚介類",       emoji:"🐟", items:["青魚","カツオ","牡蠣","あさり・しじみ","タコ・イカ","旬の魚"]},
   {id:"veggie",  label:"野菜",         emoji:"🥦", items:["めかぶ","ブロッコリー","ほうれん草","玉ねぎ","オクラ","ブロッコリースプラウト","トマト","アボカド","旬の野菜"]},
@@ -707,7 +707,7 @@ const FOOD_CATS = [
   {id:"fruit",   label:"果物",         emoji:"🫐", items:["ミックスベリー","ぶどう","バナナ","なつめ","旬の果物"]},
   {id:"snack",   label:"間食・おやつ", emoji:"🍫", items:["ミックスナッツ","ダークチョコレート","蒟蒻畑","ポップコーン","ガム"]},
   {id:"drink",   label:"飲み物",       emoji:"☕", items:["麦茶","ルイボスティー","豆乳","コーヒー"]},
-  {id:"topping", label:"食材・調味料", emoji:"🫙", items:["MCTオイル","ヘンプシード","にんにく","味噌","オリーブオイル"]},
+  {id:"topping", label:"食材・調味料", emoji:"🫙", items:["MCTオイル","ヘンプシード","にんにく","味噌","オリーブオイル","カレー"]},
   {id:"dairy",   label:"乳製品・発酵", emoji:"🥛", items:["乳酸菌飲料","ヨーグルト","チーズ"]},
   {id:"supple",  label:"サプリ",       emoji:"💊", items:["クレアチン","Q&P KOWA ヒーリング","亜鉛マルチビタミン","ノコギリヤシ"]},
 ];
@@ -1126,11 +1126,16 @@ function loadStorage(){
     if(fnt){try{const o=JSON.parse(fnt); if(o&&typeof o==="object")state.foodNutri=o;}catch{}}
     const fct=localStorage.getItem(STORAGE_KEY+"_foodcats");
     if(fct){try{const o=JSON.parse(fct); if(o&&Array.isArray(o.cats))state.foodCats=o.cats; if(o&&o.emoji&&typeof o.emoji==="object")state.foodEmoji=o.emoji;}catch{}}
-    // 🍛 カレーを一覧に足す（v15.99・この端末で1回だけ。あとで消したらもう足さない）。自分で直した一覧にも「穀物・主食」の最後に入れる
-    try{ if(Array.isArray(state.foodCats)&&!localStorage.getItem(STORAGE_KEY+"_foodadd_curry")){
-      if(!state.foodCats.some(c=>(c.items||[]).includes("カレー"))){ const g=state.foodCats.find(c=>c.id==="grain")||state.foodCats[0]; if(g){ g.items=[...(g.items||[]),"カレー"];
-        localStorage.setItem(STORAGE_KEY+"_foodcats",JSON.stringify({cats:state.foodCats,emoji:state.foodEmoji||{}})); } }
-      localStorage.setItem(STORAGE_KEY+"_foodadd_curry","1"); } }catch(_){}
+    // 🍛 カレー（ルーだけ・v15.100）：「食材・調味料」に入れる（この端末で1回だけ。あとで消したらもう足さない）。
+    //    v15.99 で「穀物・主食」に入れていたら、調味料へ移す
+    try{ if(Array.isArray(state.foodCats)&&!localStorage.getItem(STORAGE_KEY+"_foodadd_curry2")){
+      const had=state.foodCats.some(c=>(c.items||[]).includes("カレー")), was99=!!localStorage.getItem(STORAGE_KEY+"_foodadd_curry");
+      const grain=state.foodCats.find(c=>c.id==="grain"), top=state.foodCats.find(c=>c.id==="topping")||state.foodCats.find(c=>/調味/.test(c.label||""));
+      let ch=false;
+      if(grain&&(grain.items||[]).includes("カレー")&&top&&top!==grain){ grain.items=grain.items.filter(x=>x!=="カレー"); if(!(top.items||[]).includes("カレー")) top.items=[...(top.items||[]),"カレー"]; ch=true; }
+      else if(!had&&!was99){ const t=top||state.foodCats[state.foodCats.length-1]; if(t){ t.items=[...(t.items||[]),"カレー"]; ch=true; } }
+      if(ch) localStorage.setItem(STORAGE_KEY+"_foodcats",JSON.stringify({cats:state.foodCats,emoji:state.foodEmoji||{}}));
+      localStorage.setItem(STORAGE_KEY+"_foodadd_curry2","1"); } }catch(_){}
     const mlg=localStorage.getItem(STORAGE_KEY+"_modelog");
     if(mlg){try{const a=JSON.parse(mlg); if(Array.isArray(a))state.modeLog=a;}catch{}}
     _modeLogLoaded=true;
@@ -3195,6 +3200,9 @@ function openLifeMode(key,opts){
   // すでにそのモードが進行中なら「開き直し」＝経過時間やチェック・タイマーを引き継ぐ
   const peek=!!(opts&&opts.peek);
   const prev=currentModeSession();
+  // 🔒 体調ロック：🍶飲み・🍻外飲モードに入る前に止めて考える（見るだけ・開き直しは止めない）
+  if(!peek && LOCK_MODES.includes(key) && !(prev&&prev.key===key) && !(opts&&opts._lockOk) && lockActive()){
+    const d=lifeModeDef(key)||{label:key,icon:""}; lockGate({kind:"mode",label:`${d.icon||""}${d.label}モードに入る`,proceed:()=>openLifeMode(key,{...(opts||{}),_lockOk:true})}); return; }
   const resuming = !peek && !!(prev && prev.key===key);
   if(peek){ state.peekMode=key; }                       // 👁 見るだけ：モードは切り替えない
   else { state.peekMode=null; state.peekArm=false; switchLifeMode(key); }
@@ -7173,6 +7181,7 @@ function foodAddRow(cat){
 // ④ 今の目安：水分は起床〜就寝目標の1.5時間前にならす（起床時に0.2L）。栄養は食事ごとに配る（朝25%・昼35%・間食10%・夜30%）。
 // 値：p＝たんぱく質 f＝脂質 c＝炭水化物 fib＝食物繊維（g）・w＝水分（ml・飲み物だけ）・u＝1人前の単位
 const FOOD_NUTRI={
+  "カレー":{u:"ルー1皿分(20g)",p:1.3,f:6.8,c:8.9,fib:0.7},   // カレールウ（食品成分表をもとにした概算・ごはんや具は別）
   "玄米":{u:"茶碗1杯(150g)",p:4.2,f:1.5,c:53,fib:2.1}, "そば":{u:"1人前(ゆで200g)",p:9.6,f:2,c:52,fib:4}, "小麦":{u:"食パン1枚(60g)",p:5.3,f:2.5,c:28,fib:1.4},
   "納豆":{u:"1パック(45g)",p:7.4,f:4.5,c:5.4,fib:3}, "豆腐":{u:"1/3丁(100g)",p:7,f:4.9,c:1.5,fib:0.4}, "鶏肉":{u:"100g",p:23,f:2,c:0,fib:0},
   "豚肉":{u:"100g",p:19,f:19,c:0.2,fib:0}, "牛肉":{u:"100g",p:20,f:10,c:0.4,fib:0}, "レバー":{u:"50g",p:9.5,f:1.6,c:0.3,fib:0}, "卵":{u:"1個(50g)",p:6.1,f:5.1,c:0.2,fib:0},
@@ -9053,6 +9062,87 @@ function _cardioCloseLastSeg(segs){ const out=[...(segs||[])]; const last=out[ou
 function cardioChangeSpeed(vd,uid,newSpeed){ setCardio(vd, cardioOn(vd).map(w=>{ if(w.uid!==uid||!w.running)return w; const segs=_cardioCloseLastSeg(w.segments); segs.push({speed:newSpeed,startTime:new Date().toISOString()}); return {...w,segments:segs}; })); }
 function stopCardio(vd,uid){ setCardio(vd, cardioOn(vd).map(w=>{ if(w.uid!==uid||!w.running)return w; const segs=_cardioCloseLastSeg(w.segments); const totalSec=cardioSegSeconds(segs); const distKm=cardioSegDistanceKm(segs); const avg=totalSec>0?cardioSegDistanceKm(segs)/(totalSec/3600):null; return {...w,running:false,segments:segs,seconds:totalSec,minutes:Math.round(totalSec/60*100)/100,distance:Math.round(distKm*100)/100,speed:avg!=null?Math.round(avg*100)/100:null}; })); }
 // ═══════════════════════════════════════════════════
+// 🔒 体調ロック（v15.100）：体調が悪いとき（体調の点数が低い・睡眠が短い・ケアのモード中）は、
+// 欲しい物の追加と購入チェック、🍶飲み・🍻外飲モードに入る前に、いったん止めて考える画面を出す（完全な禁止ではなく、ひと手間）。
+//  ・やめておく（踏みとどまった）／欲しい物は「48時間保留」／理由を書いて解除（1時間）
+//  ・設定 state.lockCfg（_lockcfg）・記録 state.lockLog（_locklog・直近200件）・解除 state.lockUnlock（_lockunlock）
+//  ・飲み物の記録そのものは止めない（飲んだあとの記録が抜けると、記録が正しくなくなるため）
+// ═══════════════════════════════════════════════════
+const LOCK_DEFAULT={on:true,score:4,sleep:5,care:true};
+const LOCK_MODES=['drink','drinkout'];
+function getLockCfg(){ if(!state.lockCfg||typeof state.lockCfg!=="object"){ try{ state.lockCfg=JSON.parse(localStorage.getItem(STORAGE_KEY+"_lockcfg")||"null"); }catch(_){} }
+  state.lockCfg={...LOCK_DEFAULT,...(state.lockCfg||{})}; return state.lockCfg; }
+function saveLockCfg(){ safeSet(STORAGE_KEY+"_lockcfg",JSON.stringify(getLockCfg())); }
+function getLockLog(){ if(!Array.isArray(state.lockLog)){ try{ const a=JSON.parse(localStorage.getItem(STORAGE_KEY+"_locklog")||"[]"); state.lockLog=Array.isArray(a)?a:[]; }catch(_){ state.lockLog=[]; } } return state.lockLog; }
+function addLockLog(e){ state.lockLog=[{t:new Date().toISOString(),...e},...getLockLog()].slice(0,200); safeSet(STORAGE_KEY+"_locklog",JSON.stringify(state.lockLog)); }
+function lockUnlockedUntil(){ try{ const o=JSON.parse(localStorage.getItem(STORAGE_KEY+"_lockunlock")||"null"); return o&&o.until>Date.now()?o.until:0; }catch(_){ return 0; } }
+// いまロックがかかる理由（無ければ空）
+function lockReasons(){
+  const c=getLockCfg(); if(!c.on) return [];
+  const out=[], vd=activeDay();
+  if(c.score>0){ const ls=(state.logs||[]).filter(l=>l.dateStr===vd&&l.score!=null).sort((a,b)=>(a.hour||0)-(b.hour||0)||String(a.t||"").localeCompare(String(b.t||"")));
+    const last=ls[ls.length-1]; if(last&&last.score<=c.score) out.push(`体調 ${last.score}/10`); }
+  if(c.sleep>0){ let sh=null; try{ sh=getNightSleepHours(vd); }catch(_){} if(sh!=null&&sh<c.sleep) out.push(`睡眠 ${Math.round(sh*10)/10}時間`); }
+  if(c.care){ const k=currentLifeModeKey(); if(k&&isCareMode(k)){ const d=lifeModeDef(k); out.push(`${d.icon||"🩹"}${d.label}のケア中`); } }
+  return out;
+}
+function lockActive(){ return lockReasons().length>0 && !lockUnlockedUntil(); }
+// 止めて考える画面（#root の外に出すので、どの画面の上でも出る）。opts={kind,label,proceed,hold?}
+function lockGate(opts){
+  if(!lockActive()){ opts.proceed(); return; }
+  const reasons=lockReasons();
+  const old=document.getElementById('lock-gate'); if(old) old.remove();
+  const bg=document.createElement('div'); bg.id='lock-gate'; bg.style.cssText="position:fixed;inset:0;z-index:10001;background:#000000cc;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box";
+  const m=document.createElement('div'); m.style.cssText="width:100%;max-width:420px;background:#0f172a;border:1px solid #f59e0b88;border-radius:14px;padding:16px;color:#e2e8f0;font-family:inherit;max-height:90vh;overflow-y:auto";
+  const close=()=>{ bg.remove(); render(); };
+  const h=(tag,css,txt)=>{ const e=document.createElement(tag); e.style.cssText=css; if(txt!=null) e.textContent=txt; return e; };
+  m.appendChild(h('div',"font-size:16px;font-weight:800;color:#fbbf24;margin-bottom:4px","🔒 体調ロック中"));
+  m.appendChild(h('div',"font-size:12px;color:#fde68a;margin-bottom:10px;line-height:1.6",`いまは ${reasons.join("・")} です。`));
+  m.appendChild(h('div',"font-size:13px;color:#e2e8f0;margin-bottom:10px;line-height:1.6",`「${opts.label}」の前に、ひと呼吸おきませんか。体調が戻ってからでも遅くありません。`));
+  m.appendChild(h('div',"font-size:11px;color:#94a3b8;margin-bottom:12px;line-height:1.7","代わりに：💧 水を1杯 ／ 🛋 休息モードで横になる ／ 🔀 if-then プランを見る ／ ⏳ クーリングオフで10分待つ"));
+  const bt=(t,bgc,col,fn,attr)=>{ const b=h('button',`width:100%;padding:11px;margin-bottom:7px;border-radius:9px;border:1px solid ${col};background:${bgc};color:${bgc==="transparent"?col:"#fff"};font-size:13px;font-weight:700;cursor:pointer;font-family:inherit`,t); b.setAttribute('data-lock',attr); b.addEventListener('click',fn); return b; };
+  m.appendChild(bt("🙆 やめておく（踏みとどまった）","linear-gradient(135deg,#22c55e,#0ea5e9)","#22c55e",()=>{ addLockLog({kind:opts.kind,label:opts.label,result:"stop",why:reasons.join("・")}); showToast("🙆 踏みとどまりました","#22c55e"); close(); },"stop"));
+  if(opts.hold) m.appendChild(bt("⏳ 48時間保留にする（あとで本当に欲しいか聞く）","linear-gradient(135deg,#f59e0b,#f97316)","#f59e0b",()=>{ addLockLog({kind:opts.kind,label:opts.label,result:"hold",why:reasons.join("・")}); opts.hold(); close(); },"hold"));
+  // 理由を書いて解除（1時間）
+  const ta=h('textarea',"width:100%;box-sizing:border-box;min-height:52px;margin:4px 0 6px;padding:8px 10px;background:#0b1220;border:1px solid #334155;border-radius:8px;color:#e2e8f0;font-size:13px;font-family:inherit;resize:vertical"); ta.placeholder="解除する理由（例：切れていて、今日必要）"; ta.setAttribute('data-lockreason','1');
+  m.appendChild(ta);
+  m.appendChild(bt("🔓 理由を書いて解除（1時間）","transparent","#94a3b8",()=>{ const r=(ta.value||"").trim(); if(r.length<2){ showToast("解除する理由を書いてください"); return; }
+    try{ localStorage.setItem(STORAGE_KEY+"_lockunlock",JSON.stringify({until:Date.now()+3600000,reason:r})); }catch(_){}
+    addLockLog({kind:opts.kind,label:opts.label,result:"unlock",why:reasons.join("・"),reason:r}); bg.remove(); opts.proceed(); render(); },"unlock"));
+  m.appendChild(bt("閉じる","transparent","#334155",close,"close"));
+  bg.addEventListener('click',e=>{ if(e.target===bg) close(); });
+  bg.appendChild(m); document.body.appendChild(bg);
+}
+// 欲しい物の保留（48時間）：hold={until,at}。時間が来たら「まだ欲しい？」
+const LOCK_HOLD_MS=48*3600000;
+function shopHoldLeft(it){ return it&&it.hold&&it.hold.until?Math.max(0,it.hold.until-Date.now()):0; }
+// ⚙設定のカード
+function renderLockPanel(){
+  const c=getLockCfg(), card=div({className:"card"}); card.setAttribute('data-lockpanel','1');
+  card.appendChild(div({style:{fontSize:"14px",fontWeight:700,color:"#e2e8f0",marginBottom:"4px"}},"🔒 体調ロック"));
+  card.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"10px",lineHeight:1.7}},"体調が悪いときに、欲しい物の追加・購入と、🍶飲み・🍻外飲モードに入る前に、いったん止めて考える画面を出します。「やめておく」「48時間保留」「理由を書いて解除（1時間）」から選びます。飲み物の記録は止めません。"));
+  const set=pt=>{ state.lockCfg={...c,...pt}; saveLockCfg(); render(); };
+  const tg=(on,t,fn,attr)=>{ const b=btn({style:{width:"100%",padding:"9px",marginBottom:"8px",borderRadius:"8px",cursor:"pointer",fontWeight:700,fontSize:"12px",fontFamily:"inherit",border:`1px solid ${on?"#f59e0b":"#334155"}`,background:on?"#f59e0b18":"transparent",color:on?"#fbbf24":"#64748b"}},t); b.setAttribute('data-lockcfg',attr); b.addEventListener('click',fn); return b; };
+  card.appendChild(tg(c.on,c.on?"🔒 体調ロック：ON":"🔓 体調ロック：OFF",()=>set({on:!c.on}),"on"));
+  const sel=(label,val,opts,fn,attr)=>{ const r=div({style:{display:"flex",alignItems:"center",gap:"8px",marginBottom:"8px"}}); r.appendChild(span({style:{flex:1,fontSize:"12px",color:"#cbd5e1"}},label));
+    const s2=document.createElement('select'); s2.className='sel'; s2.setAttribute('data-lockcfg',attr); opts.forEach(([v,t])=>{ const o=document.createElement('option'); o.value=String(v); o.textContent=t; if(v===val) o.selected=true; s2.appendChild(o); });
+    s2.addEventListener('change',e=>fn(+e.target.value)); r.appendChild(s2); return r; };
+  card.appendChild(sel("体調の点数がこれ以下",c.score,[[0,"見ない"],[2,"2"],[3,"3"],[4,"4"],[5,"5"],[6,"6"]],v=>set({score:v}),"score"));
+  card.appendChild(sel("睡眠がこれ未満",c.sleep,[[0,"見ない"],[4,"4時間"],[5,"5時間"],[6,"6時間"],[7,"7時間"]],v=>set({sleep:v}),"sleep"));
+  card.appendChild(tg(c.care,c.care?"🩹 ケアのモード中もロックする：ON":"🩹 ケアのモード中もロックする：OFF",()=>set({care:!c.care}),"care"));
+  const rs=lockReasons(), un=lockUnlockedUntil();
+  card.appendChild(div({style:{fontSize:"12px",color:rs.length?(un?"#94a3b8":"#fbbf24"):"#86efac",padding:"8px 10px",background:"#0f172a",borderRadius:"8px",marginBottom:"8px",lineHeight:1.6}},
+    !c.on?"いまはOFFです":rs.length?(un?`🔓 解除中（${hhmm(new Date(un).getHours(),new Date(un).getMinutes())}まで）：${rs.join("・")}`:`🔒 いまロック中：${rs.join("・")}`):"🟢 いまはロックしていません"));
+  if(un){ const rb=btn({style:{width:"100%",padding:"8px",marginBottom:"8px",borderRadius:"8px",border:"1px solid #334155",background:"transparent",color:"#94a3b8",fontSize:"12px",cursor:"pointer",fontFamily:"inherit"}},"🔒 解除をやめる（いますぐロックに戻す）");
+    rb.addEventListener('click',()=>{ try{ localStorage.removeItem(STORAGE_KEY+"_lockunlock"); }catch(_){} render(); }); card.appendChild(rb); }
+  // 直近30日のふりかえり
+  const L=getLockLog().filter(x=>Date.parse(x.t)>Date.now()-30*86400000);
+  if(L.length){ const n=k=>L.filter(x=>x.result===k).length;
+    card.appendChild(div({style:{fontSize:"11px",color:"#94a3b8",marginBottom:"4px"}},`直近30日：🙆 踏みとどまった ${n("stop")}回・⏳ 保留 ${n("hold")}回・🔓 解除 ${n("unlock")}回`));
+    L.slice(0,5).forEach(x=>{ const d=new Date(x.t); card.appendChild(div({style:{fontSize:"10px",color:"#64748b",lineHeight:1.6}},`${d.getMonth()+1}/${d.getDate()} ${hhmm(d.getHours(),d.getMinutes())} ${x.result==="stop"?"🙆":x.result==="hold"?"⏳":"🔓"} ${x.label}（${x.why||""}）${x.reason?` 理由：${x.reason}`:""}`)); }); }
+  return card;
+}
+// ═══════════════════════════════════════════════════
 // 🧘 ヨガ・ストレッチ（動画で運動・v15.98）：YouTube の動画を流しながら、その時間を記録する。
 // 記録は daily.stretch=[{uid,name,videoId?,videoTitle?,segs:[{s:ISO,e?:ISO}],running?,seconds?}]（有酸素とは別の一覧）。
 // 動画の再生・一時停止に合わせて区間（segs）を開け閉めする＝止めている間は数えない。動画なしでも手動の▶／⏸で測れる。
@@ -10636,6 +10726,7 @@ function renderSettingsHub(){
   wrap.appendChild(collapsibleSetting('pattern',renderPlanPatternPanel()));
   wrap.appendChild(collapsibleSetting('sleep',sleepRhythmSettingsCard()));
   wrap.appendChild(collapsibleSetting('routine',renderRoutinePanel()));
+  wrap.appendChild(collapsibleSetting('lock',renderLockPanel()));
   wrap.appendChild(collapsibleSetting('sync',renderSyncPanel()));
   const dataCard=div({className:"card"});
   dataCard.appendChild(div({style:{fontSize:"14px",fontWeight:700,color:"#e2e8f0",marginBottom:"4px"}},"💾 データ管理"));
@@ -11896,8 +11987,10 @@ function renderTaskList(key,title,subtitle,opts){
   inp.addEventListener('input',e=>{state.shopAddText=e.target.value;});
   const addFn=()=>{
     const v=(state.shopAddText||"").trim();if(!v)return;
-    state.tasks[key]=[...(state.tasks[key]||[]),{uid:Date.now(),text:v,done:false,cat:state.shopAddCat}];
-    saveTasks();state.shopAddText="";render();
+    const add=extra=>{ state.tasks[key]=[...(state.tasks[key]||[]),{uid:Date.now(),text:v,done:false,cat:state.shopAddCat,...(extra||{})}]; saveTasks();state.shopAddText="";render(); };
+    // 🔒 体調ロック：欲しい物を足す前に止めて考える（食品・消耗品は止めない）
+    if(key==="shopping"&&state.shopAddCat==="want") lockGate({kind:"want-add",label:`欲しい物「${v}」を追加`,proceed:()=>add(),hold:()=>{ add({hold:{until:Date.now()+LOCK_HOLD_MS,at:new Date().toISOString()}}); showToast("⏳ 48時間保留にしました。あとで本当に欲しいか聞きます","#f59e0b"); }});
+    else add();
   };
   inp.addEventListener('keydown',e=>{if(e.key==="Enter")addFn();});
   const addBtn=btn({style:{padding:"8px 16px",background:"#0ea5e918",border:"1px solid #0ea5e9",borderRadius:"8px",color:"#38bdf8",fontSize:"13px",fontWeight:600,cursor:"pointer"}},"＋");
@@ -11938,13 +12031,28 @@ function renderTaskList(key,title,subtitle,opts){
       const cb=btn({style:{width:"22px",height:"22px",borderRadius:"6px",flexShrink:0,
         border:`2px solid ${item.done?"#22c55e":"#334155"}`,background:item.done?"#22c55e":"transparent",
         cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"12px"}},item.done?"✓":"");
-      cb.addEventListener('click',(()=>{const uid=item.uid;return()=>{
-        state.tasks[key]=state.tasks[key].map(x=>x.uid===uid?{...x,done:!x.done}:x);
-        saveTasks();render();
+      cb.addEventListener('click',(()=>{const uid=item.uid,it=item;return()=>{
+        const tog=()=>{ state.tasks[key]=state.tasks[key].map(x=>x.uid===uid?{...x,done:!x.done}:x); saveTasks();render(); };
+        // 🔒 保留中の欲しい物は、時間が来るまで買った印を付けない
+        if(!it.done&&shopHoldLeft(it)){ showToast(`⏳ 保留中です（あと${Math.ceil(shopHoldLeft(it)/3600000)}時間）`,"#f59e0b"); return; }
+        // 🔒 体調ロック：欲しい物を買う前に止めて考える
+        if(!it.done&&key==="shopping"&&shopCatOf(it)==="want") lockGate({kind:"want-buy",label:`欲しい物「${it.text}」を買う`,proceed:tog});
+        else tog();
       };})());
       row.appendChild(cb);
       const tx=div({style:{flex:1,fontSize:"13px",color:item.done?"#64748b":"#e2e8f0",textDecoration:item.done?"line-through":"none",cursor:"text",wordBreak:"break-word"}},item.text);
       tx.addEventListener('click',(()=>{const it=item;return()=>{ state.editingShopUid=it.uid; state.shopEditText=it.text||""; state.shopEditCat=shopCatOf(it); render(); };})());
+      // ⏳ 保留中／保留が明けた（まだ欲しい？）
+      if(item.hold&&!item.done){ const left=shopHoldLeft(item);
+        if(left) tx.appendChild(div({style:{fontSize:"10px",color:"#fbbf24",textDecoration:"none"}},`⏳ 保留中・あと${Math.ceil(left/3600000)}時間（体調ロック中に追加）`));
+        else { const q=div({style:{display:"flex",alignItems:"center",gap:"6px",marginTop:"4px",flexWrap:"wrap"}}); q.setAttribute('data-shophold',String(item.uid));
+          q.appendChild(span({style:{fontSize:"11px",color:"#fbbf24"}},"⏳ 保留が明けました。まだ欲しい？"));
+          const k1=btn({style:{fontSize:"11px",padding:"3px 8px",borderRadius:"6px",border:"1px solid #22c55e",background:"transparent",color:"#4ade80",cursor:"pointer"}},"欲しい（残す）");
+          k1.setAttribute('data-holdkeep','1'); k1.addEventListener('click',e=>{ e.stopPropagation(); const uid=item.uid; state.tasks[key]=state.tasks[key].map(x=>{ if(x.uid!==uid) return x; const y={...x}; delete y.hold; return y; }); saveTasks(); render(); });
+          const k2=btn({style:{fontSize:"11px",padding:"3px 8px",borderRadius:"6px",border:"1px solid #f97316",background:"transparent",color:"#fb923c",cursor:"pointer"}},"要らない（消す）");
+          k2.setAttribute('data-holddrop','1'); k2.addEventListener('click',e=>{ e.stopPropagation(); const uid=item.uid, t=item.text; state.tasks[key]=state.tasks[key].filter(x=>x.uid!==uid); saveTasks();
+            addLockLog({kind:"want-drop",label:`欲しい物「${t}」を見送った`,result:"stop",why:"保留のあと"}); try{ logInvest(activeDay(),{label:`欲しい物を見送った：${t}`,cat:"🛒 買い物",amount:0}); }catch(_){} showToast(`🙆 「${t}」を見送りました`,"#22c55e"); render(); });
+          q.appendChild(k1); q.appendChild(k2); tx.appendChild(q); } }
       row.appendChild(tx);
       const ed=btn({style:{background:"transparent",border:"1px solid #334155",borderRadius:"6px",color:"#94a3b8",cursor:"pointer",fontSize:"11px",padding:"3px 7px",flexShrink:0}},"✏️");
       ed.addEventListener('click',(()=>{const it=item;return()=>{ state.editingShopUid=it.uid; state.shopEditText=it.text||""; state.shopEditCat=shopCatOf(it); render(); };})());
@@ -14166,7 +14274,8 @@ function buildScheduleContext(vd){
   const now=new Date();
   const timeCtx=(vd===todayStr())?`現在時刻は${now.getHours()}:${String(now.getMinutes()).padStart(2,'0')}です。今の時刻以降のスケジュールだけ提案してください。`:"1日全体のスケジュールを提案してください。";
   const colorCtx=schedColorCtx();
-  return `${colorCtx?`【色の意味】\n${colorCtx}\n\n`:""}日付: ${vd}\n勤務: ${shift}\n${timeCtx}\n\n【体調】\n${conditionCtx}\n\n【既存の予定】\n${existing}\n\n【やることリスト(未完了・優先度付き)】\n${todoTasks}\n\n【ルーティン（各グループはまとめて1件の予定として配置。titleはグループ名のまま）】\n${routineDesc}\n\n【その他の毎日の項目（個別に配置してよい）】\n${soloItems}`;
+  const lockCtx=(()=>{ try{ const r=lockReasons(); return r.length?`【体調ロック中】${r.join("・")}。トレーニング・外飲み・買い物など負荷や衝動につながる予定は入れず、休息と回復を優先する。`:""; }catch(_){ return ""; } })();
+  return `${colorCtx?`【色の意味】\n${colorCtx}\n\n`:""}${lockCtx?`${lockCtx}\n\n`:""}日付: ${vd}\n勤務: ${shift}\n${timeCtx}\n\n【体調】\n${conditionCtx}\n\n【既存の予定】\n${existing}\n\n【やることリスト(未完了・優先度付き)】\n${todoTasks}\n\n【ルーティン（各グループはまとめて1件の予定として配置。titleはグループ名のまま）】\n${routineDesc}\n\n【その他の毎日の項目（個別に配置してよい）】\n${soloItems}`;
 }
 
 // 🎨 予定の色の意味（設定で名前を付けた色だけ）。AI が提案に色を付けるときに使う（v15.93）
@@ -18881,6 +18990,8 @@ function buildBackupPayload(){
     nextCare:state.nextCare,           // 🩹 次にケアをする日
     nextOnsen:state.nextOnsen,         // ♨️ 次に温泉に行く日
     ytFavs:getYtFavs(),                // 🧘 最近の動画（ヨガ・ストレッチ）
+    lockCfg:getLockCfg(),              // 🔒 体調ロックの設定
+    lockLog:getLockLog(),              // 🔒 体調ロックの記録
     foodCats:(Array.isArray(state.foodCats)&&state.foodCats.length)?{cats:state.foodCats,emoji:state.foodEmoji||{}}:null,
     anaChanges:state.anaChanges||[],
     foodNutri:state.foodNutri||{},
@@ -19619,6 +19730,8 @@ function applyBackupPayload(p){
   if(p.nextCare&&typeof p.nextCare==="object"){state.nextCare=p.nextCare;saveNextCarePlan();}
   if(p.nextOnsen&&typeof p.nextOnsen==="object"){state.nextOnsen=p.nextOnsen;saveNextOnsenPlan();}
   if(Array.isArray(p.ytFavs)){state.ytFavs=p.ytFavs;saveYtFavs();}
+  if(p.lockCfg&&typeof p.lockCfg==="object"){state.lockCfg=p.lockCfg;saveLockCfg();}
+  if(Array.isArray(p.lockLog)){state.lockLog=p.lockLog;safeSet(STORAGE_KEY+"_locklog",JSON.stringify(p.lockLog));}
   if(p.sleepGoal&&typeof p.sleepGoal==="object"&&p.sleepGoal.bedH!=null){state.sleepGoal=p.sleepGoal;saveSleepGoal();}
   if(Array.isArray(p.bodyComps)){state.bodyComps=p.bodyComps;saveBodyComps();}
   if(Array.isArray(p.todoItems)&&p.todoItems.length){state.todoItems=p.todoItems;saveTodoItems();}
