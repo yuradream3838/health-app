@@ -258,7 +258,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.98"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.99"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -699,7 +699,7 @@ const DRINK_TYPES = [
 ];
 
 const FOOD_CATS = [
-  {id:"grain",   label:"穀物・主食",   emoji:"🌾", items:["玄米","そば","小麦"]},
+  {id:"grain",   label:"穀物・主食",   emoji:"🌾", items:["玄米","そば","小麦","カレー"]},
   {id:"protein", label:"たんぱく質",   emoji:"🥩", items:["納豆","豆腐","鶏肉","豚肉","牛肉","レバー","卵"]},
   {id:"seafood", label:"魚介類",       emoji:"🐟", items:["青魚","カツオ","牡蠣","あさり・しじみ","タコ・イカ","旬の魚"]},
   {id:"veggie",  label:"野菜",         emoji:"🥦", items:["めかぶ","ブロッコリー","ほうれん草","玉ねぎ","オクラ","ブロッコリースプラウト","トマト","アボカド","旬の野菜"]},
@@ -713,7 +713,7 @@ const FOOD_CATS = [
 ];
 
 const FOOD_EMOJI = {
-  "玄米":"🌾","そば":"🍜","小麦":"🌾","納豆":"🫘","豆腐":"⬜","鶏肉":"🐔","豚肉":"🐷","牛肉":"🐄",
+  "玄米":"🌾","そば":"🍜","小麦":"🌾","カレー":"🍛","納豆":"🫘","豆腐":"⬜","鶏肉":"🐔","豚肉":"🐷","牛肉":"🐄",
   "レバー":"🫀","卵":"🥚","青魚":"🐟","カツオ":"🎣","牡蠣":"🦪","あさり・しじみ":"🐚",
   "タコ・イカ":"🦑","旬の魚":"🐠","めかぶ":"🟢","ブロッコリー":"🥦","ほうれん草":"🌿",
   "玉ねぎ":"🧅","オクラ":"🟢","ブロッコリースプラウト":"🌱","トマト":"🍅","アボカド":"🥑",
@@ -1126,6 +1126,11 @@ function loadStorage(){
     if(fnt){try{const o=JSON.parse(fnt); if(o&&typeof o==="object")state.foodNutri=o;}catch{}}
     const fct=localStorage.getItem(STORAGE_KEY+"_foodcats");
     if(fct){try{const o=JSON.parse(fct); if(o&&Array.isArray(o.cats))state.foodCats=o.cats; if(o&&o.emoji&&typeof o.emoji==="object")state.foodEmoji=o.emoji;}catch{}}
+    // 🍛 カレーを一覧に足す（v15.99・この端末で1回だけ。あとで消したらもう足さない）。自分で直した一覧にも「穀物・主食」の最後に入れる
+    try{ if(Array.isArray(state.foodCats)&&!localStorage.getItem(STORAGE_KEY+"_foodadd_curry")){
+      if(!state.foodCats.some(c=>(c.items||[]).includes("カレー"))){ const g=state.foodCats.find(c=>c.id==="grain")||state.foodCats[0]; if(g){ g.items=[...(g.items||[]),"カレー"];
+        localStorage.setItem(STORAGE_KEY+"_foodcats",JSON.stringify({cats:state.foodCats,emoji:state.foodEmoji||{}})); } }
+      localStorage.setItem(STORAGE_KEY+"_foodadd_curry","1"); } }catch(_){}
     const mlg=localStorage.getItem(STORAGE_KEY+"_modelog");
     if(mlg){try{const a=JSON.parse(mlg); if(Array.isArray(a))state.modeLog=a;}catch{}}
     _modeLogLoaded=true;
