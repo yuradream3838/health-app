@@ -43,6 +43,9 @@ manifest.json    … PWAマニフェスト（standalone・ショートカット�
 sw.js            … Service Worker（HTMLは常に最新取得、オフライン時のみキャッシュ）
 icon.svg         … アイコン
 SPEC.md          … 本仕様書
+CODEMAP.md       … コードの地図（health.html の中の仕組み・AI/開発者向け）
+CODEMAP-INDEX.md … 全関数の一覧（行番号つき・tools/codemap-index.js で自動生成）
+tools/           … 開発用の道具（codemap-index.js）
 test/            … 回帰テスト（構文チェック＋スモークテスト）
 package.json     … テスト実行スクリプト
 ※ api.php はサーバー(ConoHa)側にのみ置き、リポジトリには含めない
