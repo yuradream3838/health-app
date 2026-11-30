@@ -8,7 +8,8 @@
     "test:smoke": "node test/smoke.js",
     "test": "npm run test:syntax && npm run test:calls && npm run test:smoke && npm run test:sync",
     "test:calls": "node test/undefined-call-check.js",
-    "test:sync": "node test/sync.js"
+    "test:sync": "node test/sync.js",
+    "codemap": "node tools/codemap-index.js"
   },
   "devDependencies": {
     "playwright-core": "^1.40.0"
