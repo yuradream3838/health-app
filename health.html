@@ -258,7 +258,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.102"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.103"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -1608,6 +1608,7 @@ let _storageLoaded=false;
 // 表示している日が「いまの日」のままなら、いまの日が変わったとき（起床を記録した・正午を過ぎた）に一緒に進める。
 // 自分で別の日を開いているときは動かさない
 function followActiveDay(){
+  if(state.modal||state.customTodoModal||state.goalTreeModal) return false;   // 入力画面を開いている間は動かさない（保存先の日がずれないように・v15.103）
   const a=activeDay();
   if(state._autoDay && state.viewDate===state._autoDay && a!==state._autoDay){ state.viewDate=a; state._autoDay=a; return true; }
   if(!state._autoDay || state.viewDate===a) state._autoDay=a;
@@ -3483,7 +3484,7 @@ function openRoutineTimeEdit(vd,item,kind,session){
   state.rtEditVd=vd;
   if(kind==='check'){ state.editCheckItemId=item.id; state.editCheckTime=hm(t.time); state.editCheckNextDay=nd(t.time); state.modal="editCheckTime"; }
   else if(kind==='timer'){ state.editTimerItemId=item.id; state.editTimerStart=hm(t.startTime); state.editTimerEnd=hm(t.endTime); state.editTimerStartNextDay=nd(t.startTime); state.editTimerEndNextDay=nd(t.endTime); state.modal="editTimer"; }
-  else if(kind==='session'){ state.editSessionItemId=item.id; state.editSessionUid=session.uid; state.editSessionSessions=t.sessions||[];
+  else if(kind==='session'){ state.editSessionItemId=item.id; state.editSessionUid=session.uid; state.editSessionSessions=t.sessions||[]; state.editSessionVd=vd;
     state.editTimerStart=hm(session.startTime); state.editTimerEnd=hm(session.endTime); state.editTimerStartNextDay=nd(session.startTime); state.editTimerEndNextDay=nd(session.endTime); state.modal="editSession"; }
   render();
 }
@@ -14963,7 +14964,7 @@ function renderTodo(vd, ds, isToday){
             state.modal="editSession";
             state.editSessionItemId=itemId;
             state.editSessionUid=session.uid;
-            state.editSessionSessions=allSessions;
+            state.editSessionSessions=allSessions; state.editSessionVd=vd;
             const parseT2=str=>{if(!str)return{h:new Date().getHours(),m:0};const d2=new Date(str);return{h:d2.getHours(),m:d2.getMinutes()};};
             state.editTimerStart=parseT2(session.startTime);
             state.editTimerEnd=parseT2(session.endTime);
@@ -19291,7 +19292,7 @@ async function syncMergeFromServer(){
   saveSyncStamps(res.stamps); _syncPrevUnits=syncUnits(buildBackupPayload());
   setSyncCfg({rev:got.rev,downAt:Date.now(),conflict:undefined});
   try{ foodRebase(); }catch(_){}
-  try{ if(!state._autoDay||state.viewDate===state._autoDay){ state.viewDate=activeDay(); state._autoDay=state.viewDate; } }catch(_){}   // 別の日を見ている・記録しているときは動かさない（v15.102）
+  try{ if((!state._autoDay||state.viewDate===state._autoDay)&&!state.modal&&!state.customTodoModal&&!state.goalTreeModal){ state.viewDate=activeDay(); state._autoDay=state.viewDate; } }catch(_){}   // 別の日を見ている・記録しているときは動かさない（v15.102）
   render();
   if(res.fromS) showToast(`☁️ 別の端末のデータと混ぜました（${res.fromS}か所を取り込み）`,"#22c55e");
   return res;
@@ -19313,7 +19314,7 @@ function syncApply(p,rev,opts){
   setSyncCfg({rev:o.asRev!=null?o.asRev:rev,downAt:Date.now(),conflict:undefined,err:undefined,errAt:undefined,dirtyAt:o.dirty?Date.now():undefined});
   _syncLastChange=o.dirty?Date.now():0;
   try{ foodRebase(); }catch(_){}
-  try{ if(!state._autoDay||state.viewDate===state._autoDay){ state.viewDate=activeDay(); state._autoDay=state.viewDate; } }catch(_){}
+  try{ if((!state._autoDay||state.viewDate===state._autoDay)&&!state.modal&&!state.customTodoModal&&!state.goalTreeModal){ state.viewDate=activeDay(); state._autoDay=state.viewDate; } }catch(_){}
   render();
 }
 async function syncPullInteractive(id,asRev){
@@ -20282,8 +20283,9 @@ function renderEditSessionModal(vd){
     "このセッションを削除");
   clearBtn.addEventListener('click',()=>{
     pushUndo("セッションを削除しました");
-    const ns=state.editSessionSessions.filter(s=>s.uid!==state.editSessionUid);
-    setTodo(vd,state.editSessionItemId,{sessions:ns});
+    const sv=state.editSessionVd||vd, cur=(state.todos[sv]||{})[state.editSessionItemId]||{};   // 保存のときの最新の一覧から（v15.103）
+    const ns=(cur.sessions||state.editSessionSessions||[]).filter(s=>s.uid!==state.editSessionUid);
+    setTodo(sv,state.editSessionItemId,{...cur,sessions:ns});
     state.modal=null;render();
   });
   m.appendChild(clearBtn);
@@ -20293,9 +20295,10 @@ function renderEditSessionModal(vd){
     btn({style:{flex:2,padding:"10px",background:"linear-gradient(135deg,#0ea5e9,#6366f1)",border:"none",borderRadius:"8px",color:"#fff",fontSize:"13px",fontWeight:600,cursor:"pointer"},
       onClick:()=>{
         const toISO=(dateStr,hm)=>{const p=dateStr.split('-');const d=new Date(parseInt(p[0]),parseInt(p[1])-1,parseInt(p[2]),hm.h,hm.m,0);return d.toISOString();};
-        const ns=state.editSessionSessions.map(s=>s.uid===state.editSessionUid
-          ?{...s,startTime:toISO(state.editTimerStartNextDay?addDays(vd,1):vd,state.editTimerStart),endTime:toISO(state.editTimerEndNextDay?addDays(vd,1):vd,state.editTimerEnd)}:s);
-        setTodo(vd,state.editSessionItemId,{sessions:ns});
+        const sv=state.editSessionVd||vd, cur=(state.todos[sv]||{})[state.editSessionItemId]||{};   // 保存のときの最新の一覧に重ねる（開いている間に増えた回を消さない・v15.103）
+        const ns=(cur.sessions||state.editSessionSessions||[]).map(s=>s.uid===state.editSessionUid
+          ?{...s,startTime:toISO(state.editTimerStartNextDay?addDays(sv,1):sv,state.editTimerStart),endTime:toISO(state.editTimerEndNextDay?addDays(sv,1):sv,state.editTimerEnd)}:s);
+        setTodo(sv,state.editSessionItemId,{...cur,sessions:ns});
         state.modal=null;render();
       }},"保存")
   ]));
@@ -20573,6 +20576,9 @@ function renderCustomTodoModal(){
             data.pastVer = hasPast ? freezePastVersion(prev) : (Array.isArray(prev.pastVer)?prev.pastVer:undefined);
             data.startDate = prev.startDate||data.startDate; // 周期の位相を保つ
             if(Array.isArray(prev.pauses)&&prev.pauses.length) data.pauses=JSON.parse(JSON.stringify(prev.pauses)); // ⏸ 休止の期間は引き継ぐ
+            // 実施した日を起点にした分（reschedules の auto）は、開いている間に済ませた分も含めて最新を引き継ぐ（v15.103）。この画面で決めた起点（auto でないもの）はこの画面のまま
+            { const autoNow=(prev.reschedules||[]).filter(r=>r.auto), mine=(data.reschedules||[]).filter(r=>!r.auto), rs=[...mine,...autoNow];
+              data.reschedules=rs.length?JSON.parse(JSON.stringify(rs)):undefined; }
           }
           state.customTodos=(state.customTodos||[]).map(x=>x.uid===m0.uid?data:x);
         }
@@ -20798,14 +20804,14 @@ function renderModeInsertModal(){
 function openModeTimeEdit(sess){
   const i=getModeLog().indexOf(sess);
   if(i<0){ showToast("この記録は編集できません"); return; }
-  state.modeEditIdx=i;
+  state.modeEditIdx=i; state.modeEditRef={start:sess.start,key:sess.key};   // 同期で並びが変わっても同じ記録を指すように（v15.103）
   state.modeEditStart=sess.start;
   state.modeEditEnd=(sess.end!=null?sess.end:null);
   state.modeEditKey=sess.key;   // 🔁 モードそのものを変える（v15.92）
   state.modal="modeTime"; render();
 }
 function renderModeTimeModal(){
-  const log=getModeLog(), sess=log[state.modeEditIdx];
+  const log=getModeLog(), R=state.modeEditRef, sess=R?(log.find(x=>x.start===R.start&&x.key===R.key)||log.find(x=>x.start===R.start)||null):log[state.modeEditIdx];
   const bg=div({className:"modal-center"});
   const m=div({className:"modal-box",style:{maxHeight:"85vh",overflowY:"auto"}});
   bg.addEventListener('click',()=>{state.modal=null;render();});
