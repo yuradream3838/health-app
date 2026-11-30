@@ -8,6 +8,12 @@
 staged=$(git diff --cached --name-only)
 
 echo "$staged" | grep -q '^health\.html$' || exit 0          # health.html未変更なら何もしない
+
+# 関数の一覧（CODEMAP-INDEX.md）を作り直して、このコミットに含める（node が無ければ何もしない）
+if command -v node >/dev/null 2>&1 && [ -f tools/codemap-index.js ]; then
+  node tools/codemap-index.js >/dev/null && git add CODEMAP-INDEX.md
+fi
+
 echo "$staged" | grep -qE '^(SPEC|API|CLAUDE)\.md$' && exit 0 # docsも更新済みならOK
 
 # api.php をうっかりステージしていたら強めに警告（コミットはブロックしない）
