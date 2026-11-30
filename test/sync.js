@@ -152,6 +152,39 @@ const EXE = findChromium();
   r.m8up = [await up(A), await up(B)].join(' ');
   await A.evaluate(() => syncCheckRemote());
   r.m8 = await A.evaluate(() => state.logs.filter(l => l.dateStr === todayStr()).map(l => l.note).join(',')) + ' ' + await B.evaluate(() => state.logs.filter(l => l.dateStr === todayStr()).map(l => l.note).join(','));
+  // ⑨ 食べたもの（v15.102）：記録画面を開いたまま別の端末の分が届いても消えない・量や食事の変更・消したことが両方の端末でそろう
+  {
+    const FD = "addDays(todayStr(), -3)";
+    const fdOf = p => p.evaluate(() => { const fd = addDays(todayStr(), -3), d = getDaily(fd); return (d.foodLog || []).map(e => `${e.name}:${e.qty}:${e.meal}`).sort().join(',') + '|' + [...(d.foods || [])].sort().join('/'); });
+    const saveBtn = "[...document.querySelectorAll('button')].find(b => b.innerText.trim() === '保存').click()";
+    // スマホで朝食に卵を記録して送る。PC はその前から記録画面を開いて、昼食に納豆を足している
+    await B.evaluate(() => { const fd = addDays(todayStr(), -3); state.viewDate = fd; openFoodFor(fd); state.foodSelected = [...state.foodSelected, '納豆']; foodDraftAdd(fd, '納豆', 'lunch'); render(); });
+    await chg(A, `const fd = addDays(todayStr(), -3); openFoodFor(fd); state.foodSelected = [...state.foodSelected, '卵']; foodDraftAdd(fd, '卵', 'breakfast'); ${saveBtn}`);
+    r.f1up = await up(A);
+    // PC：開いたまま届く → 画面にも卵が出る → 保存して送る
+    r.f1open = await B.evaluate(async () => { await syncCheckRemote(); return state.modal + '|' + [...state.foodSelected].sort().join('/') + '|' + state.foodLogDraft.list.map(e => e.name).sort().join('/'); });
+    await chg(B, saveBtn); r.f1up2 = await up(B); await A.evaluate(() => syncCheckRemote());
+    r.f1 = await fdOf(A) + ' ' + await fdOf(B);
+    // スマホは卵を2個に、PC は納豆を夕食に（同時に）→ 両方の変更が残る
+    await chg(A, `const fd = addDays(todayStr(), -3); openFoodFor(fd); state.foodLogDraft.list.find(e => e.name === '卵').qty = 2; ${saveBtn}`); await wait(20);
+    await chg(B, `const fd = addDays(todayStr(), -3); openFoodFor(fd); const e = state.foodLogDraft.list.find(e => e.name === '納豆'); e.meal = 'dinner'; e.t = foodMealT(fd, 'dinner'); ${saveBtn}`);
+    r.f2up = [await up(A), await up(B)].join(' '); await A.evaluate(() => syncCheckRemote());
+    r.f2 = await fdOf(A) + ' ' + await fdOf(B);
+    // スマホは卵を消し、PC は納豆を1.5に → 卵は消え、納豆は1.5
+    await chg(A, `const fd = addDays(todayStr(), -3); openFoodFor(fd); state.foodSelected = state.foodSelected.filter(x => x !== '卵'); state.foodLogDraft.list = state.foodLogDraft.list.filter(e => e.name !== '卵'); ${saveBtn}`); await wait(20);
+    await chg(B, `const fd = addDays(todayStr(), -3); openFoodFor(fd); state.foodLogDraft.list.find(e => e.name === '納豆').qty = 1.5; ${saveBtn}`);
+    r.f3up = [await up(B), await up(A)].join(' '); await B.evaluate(() => syncCheckRemote());
+    r.f3 = await fdOf(A) + ' ' + await fdOf(B);
+    // 同じ物を同じ食事に、両方の端末で記録した（記録した時刻はずれる）→ 1件だけ
+    await chg(A, `const fd = addDays(todayStr(), -3); openFoodFor(fd); state.foodSelected = [...state.foodSelected, 'りんご']; foodDraftAdd(fd, 'りんご', 'snack'); state.foodLogDraft.list.find(e => e.name === 'りんご').t = 900; ${saveBtn}`); await wait(20);
+    await chg(B, `const fd = addDays(todayStr(), -3); openFoodFor(fd); state.foodSelected = [...state.foodSelected, 'りんご']; foodDraftAdd(fd, 'りんご', 'snack'); state.foodLogDraft.list.find(e => e.name === 'りんご').t = 935; ${saveBtn}`);
+    r.f5up = [await up(A), await up(B)].join(' '); await A.evaluate(() => syncCheckRemote());
+    r.f5 = await fdOf(A) + ' ' + await fdOf(B);
+    // 昨日以前の記録中に同期が入っても、今日の記録には入らない（表示中の日も動かない）
+    r.f4 = await B.evaluate(async () => { const fd = addDays(todayStr(), -3); state.viewDate = fd; state._autoDay = todayStr(); openFoodFor(fd); state.foodSelected = [...state.foodSelected, 'バナナ']; foodDraftAdd(fd, 'バナナ', 'snack');
+      await syncCheckRemote(); await syncMergeFromServer(); const vdKeep = state.viewDate === fd; [...document.querySelectorAll('button')].find(b => b.innerText.trim() === '保存').click();
+      return vdKeep + '|' + getDaily(fd).foodLog.some(e => e.name === 'バナナ') + '|' + !(getDaily(todayStr()).foodLog || []).some(e => e.name === 'バナナ'); });
+  }
   r.noConflict = await A.evaluate(() => !getSyncCfg().conflict && !document.querySelector('[data-syncconflict]')) && await B.evaluate(() => !getSyncCfg().conflict);
   // 上書き（混ぜられないときの手段）も動く
   r.force = await A.evaluate(async () => { const x = await syncUpload(true); return `${x.ok}:${x.rev}`; });
@@ -295,7 +328,9 @@ const EXE = findChromium();
     && r.m5 === 'beer@19:501,highball@20:601|卵/玄米/鮭 beer@19:501,highball@20:601|卵/玄米/鮭'
     && r.m6 === 'beer@19:501,highball@20:601,beer@21:602|卵/玄米/鮭 beer@19:501,highball@20:601,beer@21:602|卵/玄米/鮭'
     && r.m7 === 'highball@20:601,beer@21:602,sake@22:603|卵/玄米/鮭 highball@20:601,beer@21:602,sake@22:603|卵/玄米/鮭'
-    && r.m8 === 'スマホ9時,PC20時 スマホ9時,PC20時' && r.noConflict && /^true:\d+$/.test(r.force) && /^\d+->\d+:false$/.test(r.auto) && /:1:true$/.test(r.hist) && r.histB === '1|納豆'
+    && r.m8 === 'スマホ9時,PC20時 スマホ9時,PC20時'
+    && r.f1open === 'food|卵/納豆|卵/納豆' && r.f1 === '卵:1:breakfast,納豆:1:lunch|卵/納豆 卵:1:breakfast,納豆:1:lunch|卵/納豆'
+    && r.f2 === '卵:2:breakfast,納豆:1:dinner|卵/納豆 卵:2:breakfast,納豆:1:dinner|卵/納豆' && r.f3 === '納豆:1.5:dinner|納豆 納豆:1.5:dinner|納豆' && r.f4 === 'true|true|true' && r.f5 === 'りんご:1:snack,納豆:1.5:dinner|りんご/納豆 りんご:1:snack,納豆:1.5:dinner|りんご/納豆' && r.noConflict && /^true:\d+$/.test(r.force) && /^\d+->\d+:false$/.test(r.auto) && /:1:true$/.test(r.hist) && r.histB === '1|納豆'
     && r.arch === 'ok:false' && r.archFile && /^1\|ConoHa \d{4}年の記録\|\d{4}-06-15\|1\.7\|true\|false\|true\|false\|1\.7\|true$/.test(r.archView)
     && /^true\|2\|1$/.test(r.archAgain) && r.revView === 'true|0'
     && /^200\|\d+\|true\|true\|true\|true$/.test(r.keep)

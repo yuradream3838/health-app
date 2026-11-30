@@ -258,7 +258,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.101"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.102"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -1134,7 +1134,8 @@ function loadStorage(){
       let ch=false;
       if(grain&&(grain.items||[]).includes("カレー")&&top&&top!==grain){ grain.items=grain.items.filter(x=>x!=="カレー"); if(!(top.items||[]).includes("カレー")) top.items=[...(top.items||[]),"カレー"]; ch=true; }
       else if(!had&&!was99){ const t=top||state.foodCats[state.foodCats.length-1]; if(t){ t.items=[...(t.items||[]),"カレー"]; ch=true; } }
-      if(ch) localStorage.setItem(STORAGE_KEY+"_foodcats",JSON.stringify({cats:state.foodCats,emoji:state.foodEmoji||{}}));
+      if(ch){ localStorage.setItem(STORAGE_KEY+"_foodcats",JSON.stringify({cats:state.foodCats,emoji:state.foodEmoji||{}}));
+        try{ const st=JSON.parse(localStorage.getItem(STORAGE_KEY+"_syncstamps")||"{}")||{}; st.foodCats=Date.now(); localStorage.setItem(STORAGE_KEY+"_syncstamps",JSON.stringify(st)); }catch(_){} }
       localStorage.setItem(STORAGE_KEY+"_foodadd_curry2","1"); } }catch(_){}
     const mlg=localStorage.getItem(STORAGE_KEY+"_modelog");
     if(mlg){try{const a=JSON.parse(mlg); if(Array.isArray(a))state.modeLog=a;}catch{}}
@@ -3788,7 +3789,40 @@ function addWaterGlass(vd){ const d=getDaily(vd); setDaily(vd,{water:Math.round(
 // 🍺 飲み物の追加画面を開く（アルコールタブと同じ）。nextDay＝翌日扱いで記録する（深夜0時すぎの基準日ずれ）
 function openAddDrink(nextDay){ const now=new Date(); state.modal="addDrink"; state.newDrink={typeId:"beer",ml:350,hour:now.getHours(),min:now.getMinutes(),pct:5,startNextDay:!!nextDay,tasting:{}}; state.drinkNoteOpen=undefined; render(); }
 // 🍽 食べたものの記録画面を開く（基準日の分）
-function openFoodRecord(){ state.viewDate=activeDay(); state.foodSelected=[...(getDaily(activeDay()).foods||[])]; state.foodOpenCat=null; state.foodEdit=false; state.modal='food'; render(); }
+// 🍽 食べたものの記録画面を開く（v15.102）：どの日の記録かを foodVd に覚え、開いた時点の中身（foodBase）を控える。
+//  ・保存は「開いてから自分が変えた所」だけを、そのときの最新の記録に重ねる（同期で届いた分・ほかの画面で足した分を消さない）
+//  ・品目名の一覧（foods）に無くても、食事ごとの記録（foodLog）にある品目は選んだ状態にする
+function openFoodFor(vd){
+  const d=getDaily(vd), log=JSON.parse(JSON.stringify(d.foodLog||[]));
+  const sel=[...new Set([...(d.foods||[]),...log.map(e=>e.name).filter(Boolean)])];
+  state.foodVd=vd; state.foodBase={vd,sel:[...sel],log:JSON.parse(JSON.stringify(log))};
+  state.foodSelected=sel; state.foodLogDraft={vd,list:log};
+  state.foodOpenCat=null; state.foodEdit=false; state.modal='food'; render();
+}
+function openFoodRecord(){ state.viewDate=activeDay(); openFoodFor(activeDay()); }
+// 自分の変更（開いた時点 base → 画面の draft・sel）を、いまの記録 cur に重ねる。返す {log, foods}
+function foodMerge3(base,draft,sel,cur){
+  const B=new Map((base.log||[]).map(e=>[e.uid,e])), D=(draft||[]).filter(e=>sel.includes(e.name)), Dm=new Map(D.map(e=>[e.uid,e]));
+  const same=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
+  let out=(cur.foodLog||[]).filter(e=>!(B.has(e.uid)&&!Dm.has(e.uid)));            // 自分が消したものは消す
+  D.forEach(e=>{ const i=out.findIndex(x=>x.uid===e.uid);
+    if(i>=0){ if(!same(e,B.get(e.uid))) out[i]=e; }                                  // 自分が変えたものだけ上書き（変えていなければ、いまのまま）
+    else if(!B.has(e.uid)||!same(e,B.get(e.uid))) out.push(e); });                    // 新しく足したもの（別の端末で消され、自分は変えていないものは足さない）
+  const Bs=new Set(base.sel||[]), removed=[...Bs].filter(n=>!sel.includes(n)), added=sel.filter(n=>!Bs.has(n));
+  let foods=(cur.foods||[]).filter(n=>!removed.includes(n));
+  added.forEach(n=>{ if(!foods.includes(n)) foods.push(n); });
+  out.forEach(e=>{ if(e.name&&!foods.includes(e.name)) foods.push(e.name); });       // 記録がある品目は一覧にも
+  return {log:out.sort((a,b)=>(a.t-b.t)||((+a.uid||0)-(+b.uid||0))), foods};
+}
+// 記録画面を開いている間に同期などで記録が変わったら、画面の中身を最新に合わせ直す（自分の変更は残す）
+function foodRebase(){
+  if(state.modal!=='food'||!state.foodBase||!state.foodLogDraft) return;
+  const vd=state.foodVd||state.viewDate, cur=getDaily(vd);
+  if(JSON.stringify(cur.foodLog||[])===JSON.stringify(state.foodBase.log)&&JSON.stringify([...new Set([...(cur.foods||[]),...(cur.foodLog||[]).map(e=>e.name)])])===JSON.stringify(state.foodBase.sel)) return;
+  const r=foodMerge3(state.foodBase,state.foodLogDraft.list,state.foodSelected,cur);
+  state.foodLogDraft={vd,list:JSON.parse(JSON.stringify(r.log))}; state.foodSelected=[...r.foods];
+  state.foodBase={vd,sel:[...new Set([...(cur.foods||[]),...(cur.foodLog||[]).map(e=>e.name)])],log:JSON.parse(JSON.stringify(cur.foodLog||[]))};
+}
 // ── 🧘 瞑想タイマー（🛋休息モード）──
 // 「▶ 5分」で始め、時間になったら振動で知らせる（navigator.vibrate。iPhone の Safari は振動に対応していないので、そのときは小さな音で知らせる）。
 // 画面が消えると止まってしまうので、計っているあいだは画面を消さない（Wake Lock。使えない端末では何もしない）。
@@ -4829,7 +4863,7 @@ function renderWidgetView(vd,ds){
     const qbtn=(label,border,bg,color,onClick)=>{const b=btn({style:{padding:"11px",borderRadius:"8px",cursor:"pointer",fontSize:"13px",fontWeight:600,border:`1px solid ${border}`,background:bg,color}},label);b.addEventListener('click',onClick);return b;};
     grid.appendChild(qbtn(`💗 体調（今）${nowScore!=null?`：${nowScore}`:""}`,"#f43f5e","#f43f5e18","#fb7185",()=>{ openScoreModal(vd,curH); }));
     grid.appendChild(qbtn(`🍺 アルコール${drN?`（${drN}）`:""}`,"#f59e0b","#f59e0b18","#fbbf24",()=>openAddDrink(false)));
-    grid.appendChild(qbtn(`🍽️ 食べたもの${foodN?`（${foodN}）`:""}`,"#0ea5e9","#0ea5e918","#38bdf8",()=>{ state.modal="food"; state.foodSelected=[...(d.foods||[])]; state.foodOpenCat=null; state.foodEdit=false; render(); }));
+    grid.appendChild(qbtn(`🍽️ 食べたもの${foodN?`（${foodN}）`:""}`,"#0ea5e9","#0ea5e918","#38bdf8",()=>openFoodFor(vd)));
     grid.appendChild(qbtn(`💧 射精${ejN?`（${ejN}）`:""}`,"#6366f1","#6366f118","#a5b4fc",()=>openEjacModal(null)));
     c.appendChild(grid);
     secNodes.quick=c;
@@ -5585,7 +5619,7 @@ function renderDailyPanel(vd){
       div({style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"6px"}},[
         span({style:{fontSize:"12px",color:"#94a3b8"}},"🍽️ 食べたもの"),
         btn({style:{fontSize:"11px",padding:"3px 10px",background:"#0ea5e918",border:"1px solid #0ea5e9",borderRadius:"8px",color:"#38bdf8",cursor:"pointer",fontWeight:600},
-          onClick:()=>{state.modal="food";state.foodSelected=[...(foods)];state.foodOpenCat=null;state.foodEdit=false;render();}},"+ 記録")
+          onClick:()=>openFoodFor(vd)},"+ 記録")
       ]),
       foods.length===0
         ?div({style:{fontSize:"11px",color:"#475569",textAlign:"center",padding:"6px 0"}},"まだ記録がありません")
@@ -7357,7 +7391,9 @@ function nutriPace(vd,now){
   return {m, wNow:Math.round(wNow), frac:Math.min(1,frac), next, frame:F, T};
 }
 // 記録画面の下書き（その日の foodLog の写し）。選んだ品目ごとに「何人前・何時」を持つ
-function foodDraft(vd){ if(!state.foodLogDraft||state.foodLogDraft.vd!==vd) state.foodLogDraft={vd,list:JSON.parse(JSON.stringify(getDaily(vd).foodLog||[]))}; return state.foodLogDraft.list; }
+function foodDraft(vd){ if(!state.foodLogDraft||state.foodLogDraft.vd!==vd){ state.foodLogDraft={vd,list:JSON.parse(JSON.stringify(getDaily(vd).foodLog||[]))};
+    if(!state.foodBase||state.foodBase.vd!==vd) state.foodBase={vd,sel:[...new Set([...(getDaily(vd).foods||[]),...(getDaily(vd).foodLog||[]).map(e=>e.name)])],log:JSON.parse(JSON.stringify(getDaily(vd).foodLog||[]))}; }
+  return state.foodLogDraft.list; }
 function newFoodLogUid(list){ return Math.max(Date.now(),...(list||[]).map(x=>(+x.uid||0)+1)); }
 // 🍽 食事の区分（v15.80）：記録は時刻ではなく「朝食・昼食・夕食・間食・晩酌」で選ぶ。foodLog の1件に meal を持つ。
 // t（その日の0時からの分）は区分の目安の時刻を入れる（栄養の「今まで」の計算・並び順に使う）。朝昼夕・間食は食事の予定（nutriDayFrame）、
@@ -7522,6 +7558,7 @@ function foodCatFoldSet(){ try{ return JSON.parse(localStorage.getItem(STORAGE_K
 function foodCatFolded(id){ return foodCatFoldSet().includes(id); }
 function setFoodCatFolded(id,on){ const a=foodCatFoldSet().filter(x=>x!==id); if(on) a.push(id); try{ localStorage.setItem(STORAGE_KEY+"_foodcatfold",JSON.stringify(a)); }catch(_){} }
 function renderFoodModal(vd){
+  const FV=state.foodVd||FV;   // この記録画面の日（開いたときに決める。表示中の日が変わっても動かない）
   const bg=div({className:"modal-bg"});
   const m=div({style:{width:"100%",maxWidth:"600px",margin:"0 auto",background:"#1e293b",borderRadius:"16px 16px 0 0",padding:"16px 0 36px",maxHeight:"88vh",display:"flex",flexDirection:"column"}});
   const edit=!!state.foodEdit;
@@ -7541,17 +7578,17 @@ function renderFoodModal(vd){
   ]);
   m.appendChild(hdr);
   const list=div({style:{flex:1,overflowY:"auto",padding:"8px 16px"}});   // 選んだ品目・今の栄養・一覧を1つのスクロールに
-  const D=edit?null:foodDraft(state.viewDate);
+  const D=edit?null:foodDraft(FV);
   // 品目ボタン＝タップで選ぶ。選ぶとその場で「量（−／＋）・食事の区分・×」の入力になる（別の食事でも食べたら「＋ 別の食事でも食べた」で2行目）
   const mini=(t,fn,attr)=>{ const b=btn({style:{flexShrink:0,minWidth:"28px",boxSizing:"border-box",padding:"3px 6px",borderRadius:"6px",border:"1px solid #334155",background:"#0f172a",color:"#cbd5e1",fontSize:"12px",cursor:"pointer",fontFamily:"inherit"}},t); if(attr) b.setAttribute(attr[0],attr[1]); b.addEventListener('click',fn); return b; };
-  const unselect=name=>{ state.foodSelected=state.foodSelected.filter(x=>x!==name); state.foodLogDraft.list=foodDraft(state.viewDate).filter(e=>e.name!==name); render(); };
+  const unselect=name=>{ state.foodSelected=state.foodSelected.filter(x=>x!==name); state.foodLogDraft.list=foodDraft(FV).filter(e=>e.name!==name); render(); };
   const pickedRows=name=>{
     const es=D.filter(e=>e.name===name).sort((a,b)=>((+a.uid||0)-(+b.uid||0))||a.t-b.t)   /* 足した順（v15.82。足した行はいつも一番下） */, known=!!foodNutriOf(name);
     const rowBox=st=>{ const r=div({style:{flexBasis:"100%",minWidth:0,display:"flex",alignItems:"center",gap:"4px",minHeight:"38px",boxSizing:"border-box",padding:"5px 6px 5px 12px",borderRadius:"20px",background:"#0ea5e922",border:"1px solid #0ea5e9",...st}}); r.setAttribute('data-foodlogrow',name); return r; };
     const nameBtn=()=>{ const b=btn({style:{flex:1,minWidth:0,textAlign:"left",background:"transparent",border:"none",padding:"0",cursor:"pointer",fontSize:"12px",fontWeight:600,color:known?"#e2e8f0":"#f59e0b",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",fontFamily:"inherit"}},`${fe(name)} ${name}`);
       b.setAttribute('data-foodpicked',name); b.addEventListener('click',()=>unselect(name)); return b; };
     if(!es.length){   // 量・時刻のない今までの記録（栄養には数えない）
-      const r=rowBox({}); r.appendChild(nameBtn()); r.appendChild(mini("＋ 量と食事",()=>{ foodDraftAdd(state.viewDate,name); render(); },['data-foodlogadd',name])); return [r]; }
+      const r=rowBox({}); r.appendChild(nameBtn()); r.appendChild(mini("＋ 量と食事",()=>{ foodDraftAdd(FV,name); render(); },['data-foodlogadd',name])); return [r]; }
     const rows=es.map(e=>{ const r=rowBox({});
       r.appendChild(nameBtn());
       r.appendChild(mini("−",()=>{ e.qty=Math.max(0.5,Math.round(((+e.qty||1)-0.5)*2)/2); render(); },['data-foodqtydown',name]));
@@ -7561,30 +7598,30 @@ function renderFoodModal(vd){
         q.setAttribute('data-foodqty',name); r.appendChild(q); }
       r.appendChild(mini("＋",()=>{ e.qty=Math.round(((+e.qty||1)+0.5)*2)/2; render(); },['data-foodqtyup',name]));
       // 食事の区分（朝食・昼食・夕食・間食・晩酌）
-      const ti=document.createElement('select'); ti.setAttribute('data-foodmeal',name); const cur=foodMealOf(state.viewDate,e);
+      const ti=document.createElement('select'); ti.setAttribute('data-foodmeal',name); const cur=foodMealOf(FV,e);
       FOOD_MEALS.forEach(m=>{ const o=document.createElement('option'); o.value=m.k; o.textContent=m.l; if(m.k===cur) o.selected=true; ti.appendChild(o); });
       ti.style.cssText="width:66px;box-sizing:border-box;flex-shrink:0;padding:4px 2px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:#e2e8f0;font-size:12px;color-scheme:dark;font-family:inherit";
-      ti.addEventListener('change',ev=>{ const k=ev.target.value; if(FOOD_MEALS.some(m=>m.k===k)){ e.meal=k; e.t=foodMealT(state.viewDate,k); render(); } });
+      ti.addEventListener('change',ev=>{ const k=ev.target.value; if(FOOD_MEALS.some(m=>m.k===k)){ e.meal=k; e.t=foodMealT(FV,k); render(); } });
       r.appendChild(ti);
       r.appendChild(mini("×",()=>{ state.foodLogDraft.list=D.filter(x=>x.uid!==e.uid); if(!state.foodLogDraft.list.some(x=>x.name===name)) state.foodSelected=state.foodSelected.filter(x=>x!==name); render(); },['data-foodlogdel',name]));
       return r; });
     // 同じ品目を別の食事でも食べた → 行を足す（例：小麦を朝食と夕食に）
-    { const used=es.map(e=>foodMealOf(state.viewDate,e));
+    { const used=es.map(e=>foodMealOf(FV,e));
       const ab=btn({style:{flexBasis:"100%",textAlign:"right",background:"transparent",border:"none",padding:"0 10px 2px",marginTop:"-2px",cursor:"pointer",fontSize:"11px",color:"#38bdf8",fontFamily:"inherit"}},"＋ 別の食事でも食べた");
-      ab.setAttribute('data-foodlogmore',name); ab.addEventListener('click',()=>{ foodDraftAdd(state.viewDate,name,foodMealNextFree(state.viewDate,used)); render(); }); rows.push(ab); }
+      ab.setAttribute('data-foodlogmore',name); ab.addEventListener('click',()=>{ foodDraftAdd(FV,name,foodMealNextFree(FV,used)); render(); }); rows.push(ab); }
     return rows;
   };
   if(!edit){
     // 今の栄養（ウィジェットと同じ表示・保存前の内容で）
     const sum=div({style:{paddingBottom:"6px",marginBottom:"8px",borderBottom:"1px solid #1e3a5f"}}); sum.setAttribute('data-foodsum','1');
-    sum.appendChild(foodNutriNow(state.viewDate,D.filter(e=>state.foodSelected.includes(e.name))));
+    sum.appendChild(foodNutriNow(FV,D.filter(e=>state.foodSelected.includes(e.name))));
     list.appendChild(sum);
     // 一覧にない品目（一覧から消した品目など）も選んでいればここに
     const inCats=new Set(cats.flatMap(c=>c.items)), other=state.foodSelected.filter(x=>!inCats.has(x));
     if(other.length){ const w=div({style:{display:"flex",flexWrap:"wrap",gap:"5px",marginBottom:"8px"}}); other.forEach(n=>pickedRows(n).forEach(r=>w.appendChild(r))); list.appendChild(w); }
   }
   // 🕰 しばらく食べていないもの（タップで選ぶ）
-  if(!edit){ const st=foodStaleList(state.viewDate).filter(x=>!state.foodSelected.includes(x.name)&&x.days!=null);
+  if(!edit){ const st=foodStaleList(FV).filter(x=>!state.foodSelected.includes(x.name)&&x.days!=null);
     if(st.length){ const open=!!state.foodStaleOpen;
       const sec=div({style:{marginBottom:"8px",padding:"8px 10px",borderRadius:"10px",background:"#f59e0b0d",border:"1px solid #f59e0b44"}}); sec.setAttribute('data-foodstale',String(st.length));
       const hd=btn({style:{width:"100%",display:"flex",justifyContent:"space-between",alignItems:"center",background:"transparent",border:"none",cursor:"pointer",padding:"0",fontFamily:"inherit"}},[
@@ -7594,7 +7631,7 @@ function renderFoodModal(vd){
       const chips=div({style:{display:"flex",flexWrap:"wrap",gap:"5px",marginTop:"7px"}});
       show.forEach(x=>{ const b=btn({style:{padding:"4px 10px",borderRadius:"20px",fontSize:"11px",cursor:"pointer",background:"#1e293b",color:"#e2e8f0",border:"1px solid #f59e0b55",fontFamily:"inherit"}},`${fe(x.name)} ${x.name} `);
         b.appendChild(span({style:{fontSize:"10px",color:"#fbbf24"}},foodDaysAgoLabel(x.days))); b.setAttribute('data-foodstalepick',x.name);
-        b.addEventListener('click',()=>{ state.foodSelected=[...state.foodSelected,x.name]; foodDraftAdd(state.viewDate,x.name); render(); }); chips.appendChild(b); });
+        b.addEventListener('click',()=>{ state.foodSelected=[...state.foodSelected,x.name]; foodDraftAdd(FV,x.name); render(); }); chips.appendChild(b); });
       if(!open&&st.length>show.length) chips.appendChild(span({style:{fontSize:"10px",color:"#94a3b8",alignSelf:"center"}},`ほか ${st.length-show.length}品…`));
       sec.appendChild(chips);
       sec.appendChild(div({style:{fontSize:"9px",color:"#64748b",marginTop:"5px"}},"タップすると今日食べたものに入ります。長く食べていない順"));
@@ -7657,10 +7694,10 @@ function renderFoodModal(vd){
       const items=div({style:{display:"flex",flexWrap:"wrap",gap:"5px",paddingBottom:"10px"}});
       cat.items.forEach(item=>{
         if(state.foodSelected.includes(item)){ pickedRows(item).forEach(r=>items.appendChild(r)); return; }
-        const ld=_last[item]&&_last[item]<=state.viewDate?_last[item]:null, dd=ld?daysBetweenDS(ld,state.viewDate):null;
+        const ld=_last[item]&&_last[item]<=FV?_last[item]:null, dd=ld?daysBetweenDS(ld,FV):null;
         // 食べていない品目も、食べた品目の入力行と同じ大きさの1行
         const b=btn({style:{flexBasis:"100%",display:"flex",alignItems:"center",justifyContent:"space-between",gap:"6px",minHeight:"38px",padding:"5px 12px",borderRadius:"20px",fontSize:"12px",cursor:"pointer",background:"#1e293b",color:"#94a3b8",border:"1px solid #334155",fontFamily:"inherit",textAlign:"left",boxSizing:"border-box"},
-          onClick:()=>{ state.foodSelected=[...state.foodSelected,item]; foodDraftAdd(state.viewDate,item); render(); }
+          onClick:()=>{ state.foodSelected=[...state.foodSelected,item]; foodDraftAdd(FV,item); render(); }
         },[span({style:{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},`${fe(item)} ${item}`),(dd==null||dd>=FOOD_STALE_DAYS)?span({style:{flexShrink:0,fontSize:"10px",color:dd==null?"#64748b":"#fbbf24"}},foodDaysAgoLabel(dd)):null]);
         b.setAttribute('data-foodpick',item); items.appendChild(b);
       });
@@ -7682,10 +7719,12 @@ function renderFoodModal(vd){
   bg.appendChild(m);return bg;
 }
 function saveFoods(){
-  const vd=state.viewDate, sel=[...state.foodSelected];
-  const log=(state.foodLogDraft&&state.foodLogDraft.vd===vd)?state.foodLogDraft.list.filter(e=>sel.includes(e.name)):(getDaily(vd).foodLog||[]).filter(e=>sel.includes(e.name));
-  setDaily(vd,{foods:sel, foodLog:log.sort((a,b)=>a.t-b.t)});   // 品目名の一覧（今まで）＋食事ごとの記録（量・時刻）
-  state.foodLogDraft=null;
+  const vd=state.foodVd||state.viewDate, sel=[...state.foodSelected];
+  const draft=(state.foodLogDraft&&state.foodLogDraft.vd===vd)?state.foodLogDraft.list:(getDaily(vd).foodLog||[]);
+  const base=(state.foodBase&&state.foodBase.vd===vd)?state.foodBase:{sel:[...sel],log:JSON.parse(JSON.stringify(getDaily(vd).foodLog||[]))};
+  const r=foodMerge3(base,draft,sel,getDaily(vd));   // 開いてから自分が変えた所だけを、いまの記録に重ねる（v15.102）
+  setDaily(vd,{foods:r.foods, foodLog:r.log});   // 品目名の一覧（今まで）＋食事ごとの記録（量・食事）
+  state.foodLogDraft=null; state.foodBase=null; state.foodVd=null;
   state.modal=null; state.foodEdit=false;
   render();
 }
@@ -19144,7 +19183,10 @@ function syncStampNow(){
 }
 function syncStampSoon(){ if(_syncStampTimer) clearTimeout(_syncStampTimer); _syncStampTimer=setTimeout(()=>{ try{ syncStampNow(); }catch(_){} },1500); }
 // 重複を見分けるしるし：種類・名前と時刻（時刻のない記録は重複を見ない）
-function syncDupSig(x){ if(!x||typeof x!=="object") return null; if(x.hour==null&&x.t==null&&x.start==null) return null;
+function syncDupSig(x){ if(!x||typeof x!=="object") return null;
+  // 食べたもの（foodLog）は「品目と食事の区分」で見る（v15.102）。t は区分の目安の時刻で、今日の記録では記録した時刻になり端末ごとにずれるため
+  if(x.name&&x.meal) return JSON.stringify({food:x.name,meal:x.meal});
+  if(x.hour==null&&x.t==null&&x.start==null) return null;
   const o={}; ["id","name","label","tag","cat","hour","min","startNextDay","t","start"].forEach(f=>{ if(x[f]!=null) o[f]=x[f]; }); return JSON.stringify(o); }
 // 2つを混ぜる：ユニットごとに変えた時刻が新しいほう。時刻が同じ（どちらも記録なし）なら、片方にしかなければそれを残し、
 // 両方にあって違えば、新しく書き出したほうを残す。返す {p, stamps, fromL(この端末から採った数), fromS(サーバから採った数)}
@@ -19248,7 +19290,8 @@ async function syncMergeFromServer(){
   finally{ _syncApplying=false; }
   saveSyncStamps(res.stamps); _syncPrevUnits=syncUnits(buildBackupPayload());
   setSyncCfg({rev:got.rev,downAt:Date.now(),conflict:undefined});
-  try{ state.viewDate=activeDay(); state._autoDay=state.viewDate; }catch(_){}
+  try{ foodRebase(); }catch(_){}
+  try{ if(!state._autoDay||state.viewDate===state._autoDay){ state.viewDate=activeDay(); state._autoDay=state.viewDate; } }catch(_){}   // 別の日を見ている・記録しているときは動かさない（v15.102）
   render();
   if(res.fromS) showToast(`☁️ 別の端末のデータと混ぜました（${res.fromS}か所を取り込み）`,"#22c55e");
   return res;
@@ -19269,7 +19312,8 @@ function syncApply(p,rev,opts){
     saveSyncStamps(st); _syncPrevUnits=after; }
   setSyncCfg({rev:o.asRev!=null?o.asRev:rev,downAt:Date.now(),conflict:undefined,err:undefined,errAt:undefined,dirtyAt:o.dirty?Date.now():undefined});
   _syncLastChange=o.dirty?Date.now():0;
-  try{ state.viewDate=activeDay(); state._autoDay=state.viewDate; }catch(_){}
+  try{ foodRebase(); }catch(_){}
+  try{ if(!state._autoDay||state.viewDate===state._autoDay){ state.viewDate=activeDay(); state._autoDay=state.viewDate; } }catch(_){}
   render();
 }
 async function syncPullInteractive(id,asRev){
