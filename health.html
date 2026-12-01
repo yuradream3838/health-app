@@ -258,7 +258,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.104"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.105"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -5199,6 +5199,20 @@ function mergeAwakeInto(list,rec){
   if(lab){ m.modeLabel=lab.modeLabel; m.fromMode=lab.fromMode; } else { delete m.modeLabel; delete m.fromMode; }
   out.push(m); return {list:out,rec:m,merged:hit.length};
 }
+// ── 💤 昼寝も中途覚醒と同じ「時刻の欄＋今」（v15.105）：寝た時刻だけ入れると「記録中」（open:true・mins:0）、起きた時刻で1件に確定 ──
+function openNap(vd){ return (getDaily(vd).naps||[]).find(x=>x&&x.open)||null; }
+function setNapStart(vd,H,M){
+  const list=[...(getDaily(vd).naps||[])], o=list.find(x=>x&&x.open);
+  const nl=o?list.map(x=>x===o?{...x,hour:H,min:M}:x):[...list,{uid:newAwakeUid(list),hour:H,min:M,endHour:null,endMin:null,mins:0,open:true}];
+  setDaily(vd,{naps:nl});
+}
+function setNapEnd(vd,H,M){
+  const o=openNap(vd); if(!o) return null;
+  const done={...o,endHour:H,endMin:M,mins:awakeSpanMins(o.hour,o.min,H,M)}; delete done.open;
+  setDaily(vd,{naps:(getDaily(vd).naps||[]).map(x=>x&&x.uid===o.uid?done:x)});
+  return done;
+}
+function cancelOpenNap(vd){ setDaily(vd,{naps:(getDaily(vd).naps||[]).filter(x=>!(x&&x.open))}); }
 function cancelOpenAwake(vd){ setDaily(vd,{awakenings:(getDaily(vd).awakenings||[]).filter(x=>!(x&&x.open))}); }
 function awakeTimeRow(label,val,onSet,onClear,disabled){
   const row=div({style:{display:"flex",alignItems:"center",gap:"6px",marginBottom:"6px"}});
@@ -5321,24 +5335,25 @@ function buildSleepSections(vd){
     })(),
     // 昼寝
     (()=>{
-      const naps=d.naps||[];
+      const naps=(d.naps||[]).filter(x=>x&&!x.open);   // 記録中の1件は上の欄に出す
+      const opN=openNap(vd);
       const napTotal=naps.reduce((a,n)=>a+(n.mins||0),0);
-      const sec=div({style:{marginBottom:"12px"}});
+      const sec=div({style:{marginBottom:"12px"}}); sec.setAttribute('data-napsec','1');
       sec.appendChild(div({style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"6px"}},[
         span({style:{fontSize:"12px",color:"#94a3b8"}},[
           txt("💤 昼寝"),
-          naps.length>0?span({style:{fontSize:"11px",color:"#64748b",marginLeft:"6px"}},`計${Math.floor(napTotal/60)>0?`${Math.floor(napTotal/60)}h`:""}${napTotal%60}m`):null
+          naps.length>0?span({style:{fontSize:"11px",color:"#64748b",marginLeft:"6px"}},`${naps.length}回・計${Math.floor(napTotal/60)>0?`${Math.floor(napTotal/60)}h`:""}${napTotal%60}m`):null
         ]),
-        btn({style:{fontSize:"11px",padding:"3px 10px",background:"#0ea5e918",border:"1px solid #0ea5e9",borderRadius:"8px",color:"#38bdf8",cursor:"pointer",fontWeight:600},
-          onClick:()=>{
-            const now=new Date();
-            state.modal="addNap";
-            state.newNapH=now.getHours();state.newNapM=now.getMinutes();
-            const end=new Date(now.getTime()+30*60000);
-            state.newNapEndH=end.getHours();state.newNapEndM=end.getMinutes();
-            render();
-          }},"+ 記録")
+        opN?span({style:{fontSize:"10px",padding:"2px 8px",borderRadius:"10px",background:"#0ea5e922",color:"#7dd3fc",fontWeight:700}},"記録中"):null
       ]));
+      // 中途覚醒と同じ：時刻の欄＋「今」。寝た→起きた の順に入れると1件になる（v15.105）
+      sec.appendChild(awakeTimeRow("😴 寝た",opN?[opN.hour,opN.min||0]:null,
+        (H,M)=>{ setNapStart(vd,H,M); render(); },
+        opN?()=>{ pushUndo("昼寝の記録中を取り消しました"); cancelOpenNap(vd); render(); }:null,false));
+      sec.appendChild(awakeTimeRow("🌅 起きた",null,
+        (H,M)=>{ const r=setNapEnd(vd,H,M); if(r) showToast(`💤 昼寝を記録（${hhmm(r.hour,r.min)}〜${hhmm(H,M)}・${r.mins}分）`,"#7dd3fc"); render(); },
+        null,!opN));
+      sec.appendChild(div({style:{fontSize:"10px",color:"#475569",marginBottom:"6px"}},opN?"起きた時刻を入れると1件の記録になります（×で取り消し）":"寝た時刻を入れる（または「今」）と記録中になり、起きた時刻を入れると1件になります"));
       if(naps.length===0){
         sec.appendChild(div({style:{fontSize:"11px",color:"#475569",textAlign:"center",padding:"6px 0"}},"まだ記録がありません"));
       } else {
@@ -5381,7 +5396,7 @@ function sleepLogNight(ds){
   const bed=dayB.bedTime, wake=dayW.wakeTime;
   const wind=dayB.windDownAt||null;
   const awakes=[...(dayB.awakenings||[])].filter(x=>x&&!x.open).sort((a,b)=>(toNightMin(a.hour*60+(a.min||0)))-(toNightMin(b.hour*60+(b.min||0))));
-  const naps=dayW.naps||[];
+  const naps=(dayW.naps||[]).filter(x=>x&&!x.open);
   // ds 0:00 を起点にした分（就寝が正午前なら翌日の就寝）
   const bedAbs = bed!=null ? ((bed<12?1440:0)+Math.round(bed*60)) : null;
   const wakeAbs= wake!=null ? (1440+Math.round(wake*60)) : null;
@@ -8117,6 +8132,7 @@ function getActualActivities(vd){
   // 昼寝も反映
   (daily.naps||[]).forEach(n=>{
     const s=(n.hour||0)*60+(n.min||0);
+    if(n.open){ const nw=new Date(), nm=(vd===todayStr())?nw.getHours()*60+nw.getMinutes():s+12; const k=`nap:${n.uid||s}`; acts.push({title:"💤 昼寝（記録中）"+aNote(k),startMin:s,endMin:Math.max(s+12,nm),color:"#93c5fd",noteKey:k}); return; }   // 記録中は「いま」まで（v15.105）
     let e=n.endHour!=null?(n.endHour*60+(n.endMin||0)):s+(n.mins||30);
     if(e<=s)e=s+(n.mins||30);
     const k=`nap:${n.uid||s}`;
