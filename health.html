@@ -258,7 +258,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.103"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.104"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -1763,6 +1763,8 @@ function render(){
 
   tintSurfaces(content);
 
+  // 🌙 寝支度の時間のお知らせ（#root の外に出す）
+  try{ nightGateCheck(); }catch(_){}
   // サブタブを固定表示するため、ヘッダー高さをCSS変数に反映
   const hdrEl=document.getElementById('app-header');
   if(hdrEl){ document.documentElement.style.setProperty('--hdr-h', hdrEl.offsetHeight+'px'); }
@@ -3392,7 +3394,7 @@ function evalNudges(now){
   // R2 寝坊（目標起床時刻・シフト別）
   if(nudgeOn('wake') && nudgeActive('wake',now) && curMode!=='sleep' && curMode!=='sleepprep'){ const wg=wakeGoalMinsFor(vd); if(wg!=null && nowMin>=wg && nowMin<=wg+120 && getDaily(vd).wakeTime==null){ cands.push({pri:2,id:'wake',icon:'☀️',title:'起きる時間です',sub:'朝モードで一日を始めましょう',act:()=>openLifeMode('morning')}); } }
   // R1 夜更かし（就寝目標の何分前から出すかは設定。未設定なら就寝リズムのリード時間）
-  if(nudgeOn('sleep') && nudgeActive('sleep',now) && curMode!=='sleep' && curMode!=='sleepprep'){ const cd=bedCountdownMin(now); if(cd!=null && cd<=sleepNudgeLead() && cd>-120 && getDaily(sleepNightDay()).bedTime==null){ cands.push({pri:3,id:'sleep',icon:'🌙',title:cd>0?'そろそろ寝る準備':'まだ起きています',sub:'睡眠前モードに切り替える？',act:()=>openLifeMode('sleepprep')}); } }
+  if(nudgeOn('sleep') && nudgeActive('sleep',now) && curMode!=='sleep' && curMode!=='sleepprep' && !(getNightGateCfg().on && (windCountdownMin()==null||windCountdownMin()<=0))){ const cd=bedCountdownMin(now); if(cd!=null && cd<=sleepNudgeLead() && cd>-120 && getDaily(sleepNightDay()).bedTime==null){ cands.push({pri:3,id:'sleep',icon:'🌙',title:cd>0?'そろそろ寝る準備':'まだ起きています',sub:'睡眠前モードに切り替える？',act:()=>openLifeMode('sleepprep')}); } }
   // R4 夕方の気分チェック（バナー内で気分入力）
   if(nudgeOn('mood') && nudgeActive('mood',now) && !nudgeR('mood').answered && nowMin>=moodCheckMin()
      && !selfCondRecorded(selfCondDay(),selfCondHour())){ // 同じ時間に体調の記録があれば出さない
@@ -9111,6 +9113,89 @@ function _cardioCloseLastSeg(segs){ const out=[...(segs||[])]; const last=out[ou
 function cardioChangeSpeed(vd,uid,newSpeed){ setCardio(vd, cardioOn(vd).map(w=>{ if(w.uid!==uid||!w.running)return w; const segs=_cardioCloseLastSeg(w.segments); segs.push({speed:newSpeed,startTime:new Date().toISOString()}); return {...w,segments:segs}; })); }
 function stopCardio(vd,uid){ setCardio(vd, cardioOn(vd).map(w=>{ if(w.uid!==uid||!w.running)return w; const segs=_cardioCloseLastSeg(w.segments); const totalSec=cardioSegSeconds(segs); const distKm=cardioSegDistanceKm(segs); const avg=totalSec>0?cardioSegDistanceKm(segs)/(totalSec/3600):null; return {...w,running:false,segments:segs,seconds:totalSec,minutes:Math.round(totalSec/60*100)/100,distance:Math.round(distKm*100)/100,speed:avg!=null?Math.round(avg*100)/100:null}; })); }
 // ═══════════════════════════════════════════════════
+// 🌙 寝支度の時間のポップアップ（v15.104）：寝支度の時刻（就寝目標 − 寝支度にかける分＝windTargetNightMin）になったら、
+// 全画面のポップアップでナイトルーティン（🌙睡眠前モード）を始めるよう求める。外側を押しても閉じない。
+//  選べるのは「始める」「延長（既定15分×2回まで）」「今夜は例外（理由を書く）」だけ。
+//  その夜の記録は、その夜の日（sleepNightDay）の daily.nightGate={shownAt,startedAt?,snoozes:[ISO],until?,exception?:{reason,t}}（同期の対象）。
+//  アプリを閉じていたときは、次に開いたとき・画面に戻ったときに出る（30秒ごとにも確かめる）。設定は state.nightGateCfg（_nightgatecfg）
+// ═══════════════════════════════════════════════════
+const NIGHT_GATE_DEFAULT={on:true,snooze:15,max:2};
+function getNightGateCfg(){ if(!state.nightGateCfg||typeof state.nightGateCfg!=="object"){ try{ state.nightGateCfg=JSON.parse(localStorage.getItem(STORAGE_KEY+"_nightgatecfg")||"null"); }catch(_){} }
+  state.nightGateCfg={...NIGHT_GATE_DEFAULT,...(state.nightGateCfg||{})}; return state.nightGateCfg; }
+function saveNightGateCfg(){ safeSet(STORAGE_KEY+"_nightgatecfg",JSON.stringify(getNightGateCfg())); }
+function nightGateRec(night){ const g=getDaily(night||sleepNightDay()).nightGate; return (g&&typeof g==="object")?g:{}; }
+function setNightGateRec(night,patch){ setDaily(night,{nightGate:{...nightGateRec(night),...patch}}); }
+// いま出すか：寝支度の時刻を過ぎて（5時間以内）、まだ始めていない・寝ていない・例外にしていない・延長中でない
+function nightGateDue(now){
+  const c=getNightGateCfg(); if(!c.on||state.viewingBackup) return null;
+  const night=sleepNightDay(), wcd=windCountdownMin(); if(wcd==null||wcd>0||wcd<-300) return null;
+  const k=currentLifeModeKey(); if(k==='sleep'||k==='sleepprep') return null;
+  if(windDownAt()||getDaily(night).bedTime!=null) return null;
+  const g=nightGateRec(night); if(g.startedAt||g.exception) return null; if(g.until&&g.until>(now||Date.now())) return null;
+  return {night,g,wind:windTargetNightMin(night),bed:bedTargetNightMin(night)};
+}
+function nightGateCheck(){
+  if(!_storageLoaded) return;
+  let due=null; try{ due=nightGateDue(Date.now()); }catch(_){}
+  const el=document.getElementById('night-gate');
+  if(!due){ if(el) el.remove(); return; }
+  if(el) return;
+  nightGateShow(due);   // 先に出してから記録する（記録の保存で描き直しが走っても、二重に出さない）
+  if(!due.g.shownAt) { try{ setNightGateRec(due.night,{shownAt:new Date().toISOString()}); }catch(_){} }
+}
+function nightGateShow(due){
+  const c=getNightGateCfg(), g=nightGateRec(due.night), used=(g.snoozes||[]).length, left=Math.max(0,(c.max||0)-used);
+  const bg=document.createElement('div'); bg.id='night-gate';
+  bg.style.cssText="position:fixed;inset:0;z-index:10002;background:radial-gradient(120% 80% at 50% 0%,#4c1d9566 0%,#0b1120f5 60%);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box";
+  const m=document.createElement('div'); m.style.cssText="width:100%;max-width:420px;background:#0f172a;border:1px solid #a78bfa88;border-radius:16px;padding:18px;color:#e2e8f0;max-height:92vh;overflow-y:auto;box-shadow:0 10px 40px #000a";
+  const h=(css,t)=>{ const e=document.createElement('div'); e.style.cssText=css; e.textContent=t; return e; };
+  m.appendChild(h("font-size:34px;text-align:center;margin-bottom:4px","🌙"));
+  m.appendChild(h("font-size:18px;font-weight:800;color:#c4b5fd;text-align:center;margin-bottom:4px",`寝支度の時間です（${fmtHM(due.wind)}）`));
+  m.appendChild(h("font-size:12px;color:#94a3b8;text-align:center;margin-bottom:14px;line-height:1.6",`就寝の目標は ${fmtHM(due.bed)}。ナイトルーティンを始めましょう。${used?`（延長 ${used}回目のあと）`:""}`));
+  const bt=(t,bgc,col,fn,attr,dis)=>{ const b=document.createElement('button'); b.textContent=t; b.setAttribute('data-nightgate',attr); if(dis){ b.disabled=true; }
+    b.style.cssText=`width:100%;padding:13px;margin-bottom:8px;border-radius:10px;border:1px solid ${col};background:${dis?"transparent":bgc};color:${dis?"#475569":(bgc==="transparent"?col:"#fff")};font-size:14px;font-weight:800;cursor:${dis?"default":"pointer"};font-family:inherit;opacity:${dis?0.6:1}`;
+    if(!dis) b.addEventListener('click',fn); return b; };
+  m.appendChild(bt("🌙 ナイトルーティンを始める","linear-gradient(135deg,#8b5cf6,#6366f1)","#8b5cf6",()=>{ setNightGateRec(due.night,{startedAt:new Date().toISOString()}); bg.remove(); openLifeMode('sleepprep'); },"start"));
+  m.appendChild(bt(left?`⏰ ${c.snooze}分だけ延長（あと${left}回）`:"⏰ 延長はもうできません","transparent","#f59e0b",()=>{
+    const n=Date.now(); setNightGateRec(due.night,{snoozes:[...(nightGateRec(due.night).snoozes||[]),new Date(n).toISOString()],until:n+c.snooze*60000});
+    bg.remove(); showToast(`⏰ ${c.snooze}分後にもう一度お知らせします`,"#f59e0b"); },"snooze",!left));
+  const ta=document.createElement('textarea'); ta.setAttribute('data-nightgatereason','1'); ta.placeholder="今夜は例外にする理由（例：夜勤明け・来客中）";
+  ta.style.cssText="width:100%;box-sizing:border-box;min-height:48px;margin:6px 0 6px;padding:8px 10px;background:#0b1220;border:1px solid #334155;border-radius:8px;color:#e2e8f0;font-size:13px;font-family:inherit;resize:vertical";
+  m.appendChild(ta);
+  m.appendChild(bt("今夜は例外にする（理由を書く）","transparent","#94a3b8",()=>{ const r=(ta.value||"").trim(); if(r.length<2){ showToast("例外にする理由を書いてください"); return; }
+    setNightGateRec(due.night,{exception:{reason:r,t:new Date().toISOString()}}); bg.remove(); showToast("今夜は例外にしました"); },"except"));
+  m.appendChild(h("font-size:10px;color:#64748b;text-align:center;margin-top:4px;line-height:1.5","この画面は、どれかを選ぶまで閉じません。⚙設定の「🌙 寝支度の時間のお知らせ」で変えられます。"));
+  bg.appendChild(m); document.body.appendChild(bg);
+}
+// ⚙設定のカード
+function renderNightGatePanel(){
+  const c=getNightGateCfg(), card=div({className:"card"}); card.setAttribute('data-nightgatepanel','1');
+  card.appendChild(div({style:{fontSize:"14px",fontWeight:700,color:"#e2e8f0",marginBottom:"4px"}},"🌙 寝支度の時間のお知らせ"));
+  card.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"10px",lineHeight:1.7}},"寝支度の時刻（就寝目標 − 寝支度にかける時間。🌙就寝リズムの設定どおり・シフトや休みの日の目標にも合わせる）になったら、全画面のお知らせでナイトルーティン（睡眠前モード）を始めるよう求めます。「始める」「延長」「今夜は例外（理由を書く）」のどれかを選ぶまで閉じません。アプリを閉じていたときは、次に開いたときに出ます。"));
+  const set=pt=>{ state.nightGateCfg={...c,...pt}; saveNightGateCfg(); render(); };
+  const tb=btn({style:{width:"100%",padding:"9px",marginBottom:"8px",borderRadius:"8px",cursor:"pointer",fontWeight:700,fontSize:"12px",fontFamily:"inherit",border:`1px solid ${c.on?"#a78bfa":"#334155"}`,background:c.on?"#a78bfa18":"transparent",color:c.on?"#c4b5fd":"#64748b"}},c.on?"🌙 お知らせ：ON":"お知らせ：OFF");
+  tb.setAttribute('data-nightgatecfg','on'); tb.addEventListener('click',()=>set({on:!c.on})); card.appendChild(tb);
+  const sel=(label,val,opts,fn,attr)=>{ const r=div({style:{display:"flex",alignItems:"center",gap:"8px",marginBottom:"8px"}}); r.appendChild(span({style:{flex:1,fontSize:"12px",color:"#cbd5e1"}},label));
+    const s2=document.createElement('select'); s2.className='sel'; s2.setAttribute('data-nightgatecfg',attr); opts.forEach(([v,t])=>{ const o=document.createElement('option'); o.value=String(v); o.textContent=t; if(v===val) o.selected=true; s2.appendChild(o); });
+    s2.addEventListener('change',e=>fn(+e.target.value)); r.appendChild(s2); return r; };
+  card.appendChild(sel("延長1回の長さ",c.snooze,[[10,"10分"],[15,"15分"],[20,"20分"],[30,"30分"]],v=>set({snooze:v}),"snooze"));
+  card.appendChild(sel("延長できる回数",c.max,[[0,"延長なし"],[1,"1回"],[2,"2回"],[3,"3回"]],v=>set({max:v}),"max"));
+  // 今夜
+  { const night=sleepNightDay(), w=windTargetNightMin(night), b=bedTargetNightMin(night), g=nightGateRec(night);
+    const st=g.startedAt?`✅ ${hhmm(new Date(g.startedAt).getHours(),new Date(g.startedAt).getMinutes())} に始めた`:g.exception?`今夜は例外（${g.exception.reason}）`:(windDownAt()?"✅ 寝支度を始めています":(g.until&&g.until>Date.now()?`⏰ 延長中（${hhmm(new Date(g.until).getHours(),new Date(g.until).getMinutes())}まで）`:""));
+    card.appendChild(div({style:{fontSize:"12px",color:"#e2e8f0",padding:"8px 10px",background:"#0f172a",borderRadius:"8px",marginBottom:"8px",lineHeight:1.6}},
+      w==null?"就寝の目標が決まっていません（🌙就寝リズムで決めると出るようになります）":`今夜：${fmtHM(w)} にお知らせ（就寝目標 ${fmtHM(b)}）${st?`　${st}`:""}`)); }
+  // 直近14夜
+  { const rows=[]; for(let i=1;i<=14;i++){ const ds=addDays(sleepNightDay(),-i), g=nightGateRec(ds); if(!g.shownAt&&!g.startedAt&&!g.exception) continue;
+      const w=windTargetNightMin(ds); let t="";
+      if(g.startedAt){ const d=new Date(g.startedAt), mn=toNightMin(d.getHours()*60+d.getMinutes()), df=w!=null?mn-w:null; t=`✅ ${hhmm(d.getHours(),d.getMinutes())} に始めた${df!=null?`（${df<=0?"時間どおり":`${df}分おくれ`}）`:""}`; }
+      else if(g.exception) t=`例外：${g.exception.reason}`; else t=windDownAtFor(ds)?"✅ 自分で始めた":"始めなかった";
+      rows.push(`${mdLabel(ds)} ${t}${(g.snoozes||[]).length?`・延長${g.snoozes.length}回`:""}`); }
+    if(rows.length){ card.appendChild(div({style:{fontSize:"11px",color:"#94a3b8",marginBottom:"4px"}},"直近の夜")); rows.forEach(x=>card.appendChild(div({style:{fontSize:"10px",color:"#64748b",lineHeight:1.7}},x))); } }
+  return card;
+}
+function windDownAtFor(ds){ return getDaily(ds).windDownAt||null; }
+// ═══════════════════════════════════════════════════
 // 🔒 体調ロック（v15.100）：体調が悪いとき（体調の点数が低い・睡眠が短い・ケアのモード中）は、
 // 欲しい物の追加と購入チェック、🍶飲み・🍻外飲モードに入る前に、いったん止めて考える画面を出す（完全な禁止ではなく、ひと手間）。
 //  ・やめておく（踏みとどまった）／欲しい物は「48時間保留」／理由を書いて解除（1時間）
@@ -10797,6 +10882,7 @@ function renderSettingsHub(){
   wrap.appendChild(collapsibleSetting('shift',renderShiftPanel()));
   wrap.appendChild(collapsibleSetting('pattern',renderPlanPatternPanel()));
   wrap.appendChild(collapsibleSetting('sleep',sleepRhythmSettingsCard()));
+  wrap.appendChild(collapsibleSetting('nightgate',renderNightGatePanel()));
   wrap.appendChild(collapsibleSetting('routine',renderRoutinePanel()));
   wrap.appendChild(collapsibleSetting('lock',renderLockPanel()));
   wrap.appendChild(collapsibleSetting('sync',renderSyncPanel()));
@@ -19067,6 +19153,7 @@ function buildBackupPayload(){
     nextOnsen:state.nextOnsen,         // ♨️ 次に温泉に行く日
     ytFavs:getYtFavs(),                // 🧘 最近の動画（ヨガ・ストレッチ）
     lockCfg:getLockCfg(),              // 🔒 体調ロックの設定
+    nightGateCfg:getNightGateCfg(),    // 🌙 寝支度の時間のお知らせの設定
     lockLog:getLockLog(),              // 🔒 体調ロックの記録
     foodCats:(Array.isArray(state.foodCats)&&state.foodCats.length)?{cats:state.foodCats,emoji:state.foodEmoji||{}}:null,
     anaChanges:state.anaChanges||[],
@@ -19812,6 +19899,7 @@ function applyBackupPayload(p){
   if(p.nextOnsen&&typeof p.nextOnsen==="object"){state.nextOnsen=p.nextOnsen;saveNextOnsenPlan();}
   if(Array.isArray(p.ytFavs)){state.ytFavs=p.ytFavs;saveYtFavs();}
   if(p.lockCfg&&typeof p.lockCfg==="object"){state.lockCfg=p.lockCfg;saveLockCfg();}
+  if(p.nightGateCfg&&typeof p.nightGateCfg==="object"){state.nightGateCfg=p.nightGateCfg;saveNightGateCfg();}
   if(Array.isArray(p.lockLog)){state.lockLog=p.lockLog;safeSet(STORAGE_KEY+"_locklog",JSON.stringify(p.lockLog));}
   if(p.sleepGoal&&typeof p.sleepGoal==="object"&&p.sleepGoal.bedH!=null){state.sleepGoal=p.sleepGoal;saveSleepGoal();}
   if(Array.isArray(p.bodyComps)){state.bodyComps=p.bodyComps;saveBodyComps();}
@@ -21023,7 +21111,9 @@ window.addEventListener('pagehide',()=>{try{flushStorage();}catch(_){}});
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden'){ try{flushStorage();}catch(_){}} });
 render();
 _appReady=true;   // ここから先のモード切替は「本人の操作」なのでAlexaを鳴らしてよい
-setTimeout(()=>{ try{ alexaMaybeSyncPlan(); }catch(_){} },2500);   // 🔊 鳴らす予約をサーバへ（変わっていなければ送らない）
+setTimeout(()=>{ try{ alexaMaybeSyncPlan(); }catch(_){} },2500);
+setInterval(()=>{ try{ nightGateCheck(); }catch(_){} },30000);   // 🌙 寝支度の時間のお知らせ（開いている間は30秒ごと。画面に戻ったときは描画で確かめる）
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'){ try{ nightGateCheck(); }catch(_){} } });   // 🔊 鳴らす予約をサーバへ（変わっていなければ送らない）
 applyFontScale(); // 保存済みの文字サイズを適用
 document.title="体調管理 v"+APP_VERSION;
 if(state._goalsMigratedCount){ setTimeout(()=>{ showToast(`過去の目標 ${state._goalsMigratedCount}件を目標ツリーに移動しました`,"#22c55e"); state._goalsMigratedCount=0; },900); }
