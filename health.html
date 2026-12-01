@@ -258,7 +258,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.105"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.106"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -5641,7 +5641,7 @@ function renderDailyPanel(vd){
       ]),
       foods.length===0
         ?div({style:{fontSize:"11px",color:"#475569",textAlign:"center",padding:"6px 0"}},"まだ記録がありません")
-        :div({style:{display:"flex",flexWrap:"wrap",gap:"4px"}},foods.map(f=>span({style:{fontSize:"11px",padding:"3px 9px",borderRadius:"20px",background:"#1e3a5f",color:"#7dd3fc"}},`${fe(f)} ${f}`))),
+        :div({style:{display:"flex",flexWrap:"wrap",gap:"4px"}},foods.map(f=>span({style:{fontSize:"11px",padding:"3px 9px",borderRadius:"20px",background:"#1e3a5f",color:"#7dd3fc"}},`${fe(f)} ${foodWithNote(d,f)}`))),
       foodNutriNow(vd)
     ]),
 
@@ -7409,6 +7409,9 @@ function nutriPace(vd,now){
   return {m, wNow:Math.round(wNow), frac:Math.min(1,frac), next, frame:F, T};
 }
 // 記録画面の下書き（その日の foodLog の写し）。選んだ品目ごとに「何人前・何時」を持つ
+// 品目に付けたメモ（その日の foodLog の note。食事ごとに違えば「・」でつなぐ）と、メモつきの表示名（v15.106）
+function foodNotesOf(d,name){ return [...new Set((d.foodLog||[]).filter(e=>e&&e.name===name&&e.note&&e.note.trim()).map(e=>e.note.trim()))].join("・"); }
+function foodWithNote(d,name){ const n=foodNotesOf(d,name); return n?`${name}（${n}）`:name; }
 function foodDraft(vd){ if(!state.foodLogDraft||state.foodLogDraft.vd!==vd){ state.foodLogDraft={vd,list:JSON.parse(JSON.stringify(getDaily(vd).foodLog||[]))};
     if(!state.foodBase||state.foodBase.vd!==vd) state.foodBase={vd,sel:[...new Set([...(getDaily(vd).foods||[]),...(getDaily(vd).foodLog||[]).map(e=>e.name)])],log:JSON.parse(JSON.stringify(getDaily(vd).foodLog||[]))}; }
   return state.foodLogDraft.list; }
@@ -7607,7 +7610,7 @@ function renderFoodModal(vd){
       b.setAttribute('data-foodpicked',name); b.addEventListener('click',()=>unselect(name)); return b; };
     if(!es.length){   // 量・時刻のない今までの記録（栄養には数えない）
       const r=rowBox({}); r.appendChild(nameBtn()); r.appendChild(mini("＋ 量と食事",()=>{ foodDraftAdd(FV,name); render(); },['data-foodlogadd',name])); return [r]; }
-    const rows=es.map(e=>{ const r=rowBox({});
+    const rows=es.flatMap(e=>{ const r=rowBox({});
       r.appendChild(nameBtn());
       r.appendChild(mini("−",()=>{ e.qty=Math.max(0.5,Math.round(((+e.qty||1)-0.5)*2)/2); render(); },['data-foodqtydown',name]));
       // 量は数量で（1人前の単位を量に合わせて：例「1.5パック」＋小さく「(68g)」。単位が無ければ数だけ）
@@ -7621,8 +7624,18 @@ function renderFoodModal(vd){
       ti.style.cssText="width:66px;box-sizing:border-box;flex-shrink:0;padding:4px 2px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:#e2e8f0;font-size:12px;color-scheme:dark;font-family:inherit";
       ti.addEventListener('change',ev=>{ const k=ev.target.value; if(FOOD_MEALS.some(m=>m.k===k)){ e.meal=k; e.t=foodMealT(FV,k); render(); } });
       r.appendChild(ti);
+      // 📝 メモ（v15.106）：例「旬の果物」に「みかん・りんご」。メモがあれば行の下にいつも出す
+      { const has=!!(e.note&&e.note.trim()), open=has||!!(state.foodNoteOpen&&state.foodNoteOpen[e.uid]);
+        const nb=mini("📝",()=>{ if(!state.foodNoteOpen) state.foodNoteOpen={}; if(!has) state.foodNoteOpen[e.uid]=!state.foodNoteOpen[e.uid]; render(); setTimeout(()=>{ const x=document.querySelector(`[data-foodnote="${e.uid}"]`); if(x) x.focus(); },0); },['data-foodnotebtn',name]);
+        if(has){ nb.style.borderColor="#a78bfa"; nb.style.background="#a78bfa22"; }
+        r.appendChild(nb);
+        r._noteRow=open?(()=>{ const ni=document.createElement('input'); ni.type='text'; ni.value=e.note||""; ni.placeholder=`${name}のメモ（例：みかん・りんご）`; ni.maxLength=100; ni.setAttribute('data-foodnote',String(e.uid));
+          ni.style.cssText="flex-basis:100%;min-width:0;box-sizing:border-box;margin:-2px 0 2px;padding:6px 10px;background:#0f172a;border:1px solid #a78bfa66;border-radius:8px;color:#e2e8f0;font-size:12px;font-family:inherit";
+          ni.addEventListener('input',ev=>{ e.note=ev.target.value; });
+          ni.addEventListener('change',ev=>{ const v=(ev.target.value||"").trim(); if(v) e.note=v; else delete e.note; });
+          return ni; })():null; }
       r.appendChild(mini("×",()=>{ state.foodLogDraft.list=D.filter(x=>x.uid!==e.uid); if(!state.foodLogDraft.list.some(x=>x.name===name)) state.foodSelected=state.foodSelected.filter(x=>x!==name); render(); },['data-foodlogdel',name]));
-      return r; });
+      return r._noteRow?[r,r._noteRow]:[r]; });
     // 同じ品目を別の食事でも食べた → 行を足す（例：小麦を朝食と夕食に）
     { const used=es.map(e=>foodMealOf(FV,e));
       const ab=btn({style:{flexBasis:"100%",textAlign:"right",background:"transparent",border:"none",padding:"0 10px 2px",marginTop:"-2px",cursor:"pointer",fontSize:"11px",color:"#38bdf8",fontFamily:"inherit"}},"＋ 別の食事でも食べた");
@@ -17242,7 +17255,7 @@ function renderLog(){
         avg?div({style:{fontSize:"18px",fontWeight:800,color:scoreColor(parseFloat(avg))}},avg):null
       ])
     ]));
-    if((d.foods||[]).length>0) card.appendChild(div({style:{padding:"0 14px 6px",display:"flex",flexWrap:"wrap",gap:"3px"}},(d.foods||[]).map(f=>span({style:{fontSize:"9px",padding:"2px 7px",borderRadius:"20px",background:"#1e3a5f",color:"#7dd3fc"}},`${fe(f)} ${f}`))));
+    if((d.foods||[]).length>0) card.appendChild(div({style:{padding:"0 14px 6px",display:"flex",flexWrap:"wrap",gap:"3px"}},(d.foods||[]).map(f=>span({style:{fontSize:"9px",padding:"2px 7px",borderRadius:"20px",background:"#1e3a5f",color:"#7dd3fc"}},`${fe(f)} ${foodWithNote(d,f)}`))));
     if(dl.length>0) card.appendChild(div({style:{padding:"0 14px 10px",display:"flex",gap:"3px",overflowX:"auto"}},
       [...dl].sort((a,b)=>a.hour-b.hour).map(l=>div({style:{textAlign:"center",minWidth:"32px"}},[
         div({style:{width:"28px",height:"28px",borderRadius:"6px",background:scoreColor(l.score)+"33",border:`1px solid ${scoreColor(l.score)}55`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:"11px",fontWeight:700,color:scoreColor(l.score)}},String(l.score)),
@@ -18665,7 +18678,7 @@ function buildAnalysisContext(){
     const _sh=getNightSleepHours(d.dateStr);const sh=_sh!=null?Math.round(_sh*10)/10:null;
     const shift=d.workStart==null?'休み':(d.workStart<12?'1直':'2直');
     const acts=getActualActivities(d.dateStr).map(a=>a.title.replace(/^[✓]/,'')).slice(0,10).join(',');
-    return `${d.dateStr}(${shift}): 睡眠${sh??'?'}h 水分${d.water??'?'}L 純アルコール${g.toFixed(0)}g 食べたもの[${(d.foods||[]).join(',')}] 実際の行動[${acts||'記録なし'}]`;
+    return `${d.dateStr}(${shift}): 睡眠${sh??'?'}h 水分${d.water??'?'}L 純アルコール${g.toFixed(0)}g 食べたもの[${(d.foods||[]).map(f=>foodWithNote(d,f)).join(',')}] 実際の行動[${acts||'記録なし'}]`;
   }).join('\n');
   const hs=scored.slice(-100).map(l=>`${l.dateStr} ${l.hour}時: 体調${l.score}/10${l.pulse!=null?` 脈拍${l.pulse}/分`:''} 体調状態[${(l.symptoms||[]).join(',')}]${l.note?` メモ:${l.note}`:''}`).join('\n');
   const upcoming=(()=>{
@@ -18877,7 +18890,7 @@ function qaRecords(){
     (d.drinks||[]).forEach(dr=>{ const dt=resolveDT(dr), t=dr.tasting||{};
       const tx=Object.values(TASTE_FIELDS).map(f=>t[f.k]).filter(Boolean).join(" ");
       push(ds,"drink",`${dt.label} ${dr.ml||"?"}ml${dr.pct!=null?` ${dr.pct}%`:""}${tx?` ${tx}`:""}${t.total?` 総評★${t.total}`:""}`); });
-    if((d.foods||[]).length) push(ds,"food",d.foods.join("・"));
+    if((d.foods||[]).length) push(ds,"food",d.foods.map(f=>foodWithNote(d,f)).join("・"));
     (d.workouts||[]).forEach(w=>push(ds,"train",`${w.name||"種目"}${w.weight!=null?` ${w.weight}kg`:""}${w.reps!=null?`×${w.reps}`:""}${w.sets!=null?`×${w.sets}set`:""}${w.note?` メモ:${w.note}`:""}`));
     (d.cardio||[]).forEach(w=>{ if(!w.running) push(ds,"train",`${w.name||"有酸素"}${w.distance!=null?` ${w.distance}km`:""}${w.minutes!=null?` ${Math.round(w.minutes)}分`:""}`); });
     if((d.ejaculations||[]).length) push(ds,"ejac",`${d.ejaculations.length}回`);
@@ -18990,7 +19003,7 @@ function qaDateLine(ds){
   if(sh!=null)parts.push(`睡眠${sh}h`);
   if(d.water!=null)parts.push(`水${d.water}L`);
   if(g>0)parts.push(`酒${g.toFixed(0)}g${drinkNames?`[${drinkNames}]`:''}`);
-  if((d.foods||[]).length)parts.push(`食事[${d.foods.join(',')}]`);
+  if((d.foods||[]).length)parts.push(`食事[${d.foods.map(f=>foodWithNote(d,f)).join(',')}]`);
   if(acts)parts.push(`行動[${acts}]`);
   try{ const evs=getEventsForDate(ds).filter(e=>!e._mdCont).map(qaEvText); if(evs.length) parts.push(`予定[${evs.join(" / ")}]`); }catch(_){}
   if(d.sleepNote) parts.push(`睡眠メモ「${d.sleepNote}」`);
