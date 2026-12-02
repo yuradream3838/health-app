@@ -258,7 +258,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.107"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.108"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -3931,11 +3931,14 @@ function lifeRoutineChecklist(title,items,color,vd,forceTimer){
 // ・その日に該当するもの（除外した回は除く）
 // ・過去に該当したのに未実施のもの（繰り越し）も表示
 // ・完了したものは非表示
+// v15.108：「表示するモード」（ct.showModes）を選んだものは、そのモードに出す（選んでいなければ既定モード）
+function ctShowModes(ct){ return (ct&&Array.isArray(ct.showModes))?ct.showModes.filter(Boolean):[]; }
+function ctInMode(ct,modeKey){ const ms=ctShowModes(ct); return ms.length?ms.includes(modeKey):modeKey===getDefaultMode(); }
 function customTodosForMode(modeKey,vd){
-  if(!modeKey||modeKey!==getDefaultMode()) return [];
+  if(!modeKey) return [];
   let due=[]; try{ due=dueCustomTodos(vd)||[]; }catch(_){ return []; }
   const todo=id=>((state.todos[vd]||{})[id]||{});
-  const dueAll=due.filter(ct=>!todo(ct.uid).excluded);
+  const dueAll=due.filter(ct=>!todo(ct.uid).excluded && ctInMode(ct,modeKey));
   const dueIds=new Set(dueAll.map(ct=>ct.uid));
   // 当日分：未完了のみ
   const rows=dueAll.filter(ct=>!todo(ct.uid).checked)
@@ -3943,7 +3946,7 @@ function customTodosForMode(modeKey,vd){
   // 繰り越し：過去に該当したが未実施（未来日では出さない。ウィジェット／旧・予定タブと同じ判定）
   if(vd<=todayStr()){
     (state.customTodos||[]).forEach(ct=>{
-      if(dueIds.has(ct.uid)) return;
+      if(dueIds.has(ct.uid) || !ctInMode(ct,modeKey)) return;
       let occ=null; try{ occ=customTodoOccurrence(ct,vd); }catch(_){ return; }
       if(!occ||!occ.overdue||occ.checked) return;
       rows.push({ct,tt:null,carry:occ,sort:-1}); // 繰り越しは先頭へ
@@ -4772,6 +4775,40 @@ function bigExitBtn(label,accent,opts){
 // セルフモードのランチャー（ウィジェット等から）
 // ── ウィジェット（今日の予定＋ルーティンをまとめて素早く確認・チェック）──
 // URLハッシュ #widget で直接起動でき、ホーム画面ショートカットから開ける。
+// ── ⏱ 計測中のルーティン・定期ルーティン（v15.108）──
+// 今日と前2日のうち、計測中のもの（ルーティンのタイマー式・定期ルーティンの時間計測式）。日をまたいで続いているものも拾う
+function runningTimers(){
+  const out=[], T=todayStr();
+  for(let i=0;i<3;i++){ const ds=addDays(T,-i), td=state.todos[ds]||{};
+    getTodoItems().forEach(it=>{ if(it.type!=="timer") return; const t=td[it.id]||{}; if(t.excluded) return;
+      if(it.multi){ const s=(t.sessions||[]).find(x=>x.startTime&&!x.endTime); if(s) out.push({kind:"item",ds,it,label:it.label,start:s.startTime}); }
+      else if(t.startTime&&!t.endTime) out.push({kind:"item",ds,it,label:it.label,start:t.startTime}); });
+    (state.customTodos||[]).forEach(ct=>{ if(ct.mode!=='timer') return; const rec=td[ct.uid]||{};
+      if(ctTimerState(rec)==='running') out.push({kind:"ct",ds,ct,label:rec.labelOverride||ct.label||"定期ルーティン",start:rec.startTime,rec}); }); }
+  return out.sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
+}
+function stopRunningTimer(x){ const now=new Date().toISOString();
+  if(x.kind==="ct"){ stopCustomTodoTimer(x.ds,x.ct); }
+  else { const t=(state.todos[x.ds]||{})[x.it.id]||{};
+    if(x.it.multi){ const ss=[...(t.sessions||[])]; const i=ss.findIndex(s=>s.startTime&&!s.endTime); if(i>=0) ss[i]={...ss[i],endTime:now}; setTodo(x.ds,x.it.id,{...t,sessions:ss}); }
+    else setTodo(x.ds,x.it.id,{...t,endTime:now,checked:true,time:now}); }
+  showToast(`⏹ ${x.label} を止めました`); render(); }
+function runningTimersCard(){
+  const list=runningTimers(); if(!list.length) return null;
+  const card=div({className:"card",style:{padding:"10px 12px",marginBottom:"10px",border:"1px solid #f9731666",background:"#f973160f"}}); card.setAttribute('data-runningtimers','1');
+  card.appendChild(div({style:{fontSize:"12px",fontWeight:700,color:"#fb923c",marginBottom:"4px"}},`⏱ 計測中 ${list.length}件（止め忘れに注意）`));
+  list.forEach(x=>{ const st=new Date(x.start), ms=x.kind==="ct"?ctElapsedMs(x.rec):Math.max(0,Date.now()-st.getTime()), long=ms>=3*3600000;
+    const row=div({style:{display:"flex",alignItems:"center",gap:"8px",padding:"6px 0",borderTop:"1px solid #ffffff10"}});
+    const lw=div({style:{flex:1,minWidth:0}});
+    lw.appendChild(div({style:{fontSize:"13px",color:"#e2e8f0",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}},`${x.kind==="ct"?"🔁 ":"📋 "}${x.label}`));
+    lw.appendChild(div({style:{fontSize:"10px",color:long?"#f87171":"#fdba74"}},`${x.ds!==todayStr()?mdLabel(x.ds)+"の分・":""}${hhmm(st.getHours(),st.getMinutes())} 開始・経過 ${fmtDur(ms)}${long?"　⚠ 止め忘れ？":""}`));
+    row.appendChild(lw);
+    const b=btn({style:{flexShrink:0,padding:"6px 12px",borderRadius:"8px",border:"1px solid #f97316",background:"#f9731622",color:"#fb923c",fontSize:"12px",fontWeight:700,cursor:"pointer",fontFamily:"inherit"}},"⏹ 止める");
+    b.setAttribute('data-runstop',x.kind==="ct"?`ct:${x.ct.uid}`:`item:${x.it.id}`);
+    b.addEventListener('click',()=>stopRunningTimer(x)); row.appendChild(b);
+    card.appendChild(row); });
+  return card;
+}
 function renderWidgetView(vd,ds){
   const wrap=div({style:{maxWidth:"600px",margin:"0 auto",padding:"10px 14px 60px"}});
   const dObj=parseDS(vd);
@@ -4795,6 +4832,7 @@ function renderWidgetView(vd,ds){
   // 今のモードはヘッダー（日付の上）に常時表示するため、ウィジェット内の重複表示は廃止
   // 🔔 セルフスイッチ・ナッジ（切り替えの提案）
   if(vd===todayStr()){ const nb=nudgeBanner(); if(nb) wrap.appendChild(nb); }
+  { const rc=runningTimersCard(); if(rc) wrap.appendChild(rc); }   // ⏱ 計測中（止め忘れ防止・常に上に出す）
   // 🌙 睡眠前モードの入口：寝支度中〜就寝記録まで表示。未帰還は一番上、アプリに戻った後は一番下。
   const _smActive = vd===todayStr() && !!windDownAt() && getDaily(sleepNightDay()).bedTime==null;
   const _smReturned = !!getDaily(sleepNightDay()).smReturned;
@@ -14906,6 +14944,8 @@ function calcStreak(vd, item){
   let count = 0;
   let chk = vd;
   for(let i=0;i<365;i++){
+    // 除外した日は数えない（途切れさせもしない）（v15.108）
+    if(((state.todos[chk]||{})[item.id]||{}).excluded){ chk = prevDay(chk); continue; }
     if(isTodoDone(chk, item)) count++;
     else break;
     chk = prevDay(chk);
@@ -14926,7 +14966,7 @@ function renderTodo(vd, ds, isToday){
   // 全ルーティンの連続達成（保護ルール込み）。今日が未完了なら昨日基準で数える。
   const totalStreak = (() => {
     const from = overallDoneOnDay(vd) ? vd : prevDay(vd);
-    return computeStreakProtected(overallDoneOnDay, from).streak;
+    return computeStreakProtected(overallDoneOnDay, from, overallSkipDay).streak;
   })();
 
   // ヘッダーカード
@@ -15995,13 +16035,16 @@ function overallDoneOnDay(ds){
   if(!targets.length) return false;
   return targets.every(it=>isTodoDone(ds,it));
 }
+// その日のルーティンが全部「除外」だった日（連続には数えない・途切れさせもしない）（v15.108）
+function overallSkipDay(ds){ const td=state.todos[ds]||{}; const items=getTodoItems(); return items.length>0 && items.every(it=>(td[it.id]||{}).excluded); }
 // ── ストリーク（連続達成）＋保護（月1回まで未達成を許容）──
 const STREAK_MILESTONES=[3,7,14,30,50,100,150,200,300,365];
 // fromDs から遡って連続達成日数を数える。未達成日は同じ月(YYYY-MM)で未使用の保護が
 // あれば1回だけ許容して継続（保護日は日数に加算しない）。
-function computeStreakProtected(doneFn, fromDs){
+function computeStreakProtected(doneFn, fromDs, skipFn){
   let count=0, chk=fromDs; const protUsed=new Set(); const protectedDays=[];
   for(let i=0;i<400;i++){
+    if(skipFn&&skipFn(chk)){ chk=prevDay(chk); continue; }
     if(doneFn(chk)){ count++; }
     else {
       const mk=chk.slice(0,7);
@@ -16018,7 +16061,7 @@ function computeStreakProtected(doneFn, fromDs){
 function currentOverallStreak(){
   const t=todayStr();
   const from=overallDoneOnDay(t)?t:prevDay(t);
-  return computeStreakProtected(overallDoneOnDay, from);
+  return computeStreakProtected(overallDoneOnDay, from, overallSkipDay);
 }
 // 直近days日での最長連続（保護ルール込み・振り返り用）
 function bestOverallStreak(days){
@@ -16026,6 +16069,7 @@ function bestOverallStreak(days){
   let best=0, run=0; let protUsed=new Set();
   for(let i=0;i<=days;i++){
     const d=new Date(start); d.setDate(d.getDate()+i); const ds=fmtDS(d); if(ds>todayStr())break;
+    if(overallSkipDay(ds)) continue;
     if(overallDoneOnDay(ds)){ run++; if(run>best)best=run; }
     else { const mk=ds.slice(0,7); if(run>0 && !protUsed.has(mk) && overallDoneOnDay(addDays(ds,1))){ protUsed.add(mk); } else { run=0; protUsed=new Set(); } }
   }
@@ -20458,6 +20502,17 @@ function renderCustomTodoModal(){
     m.appendChild(mrow);
     m.appendChild(div({style:{fontSize:"10px",color:"#475569",marginTop:"-6px",marginBottom:"12px",lineHeight:1.5}},isTimer?"▶開始／⏹終了で所要時間を計測します。":"タップで完了チェックします。"));
   }
+  // 表示するモード（v15.108）：選んだモードの画面に出す。選ばなければ既定モード（いつもの生活モード）
+  { const cur=ctShowModes(m0); const dm=lifeModeDef(getDefaultMode());
+    m.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"6px"}},"表示するモード"));
+    const chips=div({style:{display:"flex",flexWrap:"wrap",gap:"5px",marginBottom:"4px"}});
+    getLifeModes().forEach(md=>{ const on=cur.includes(md.key);
+      const c=btn({style:{padding:"4px 9px",borderRadius:"999px",border:`1px solid ${on?md.color:"#334155"}`,background:on?md.color+"26":"transparent",color:on?md.color:"#94a3b8",fontSize:"11px",fontWeight:on?700:500,cursor:"pointer",fontFamily:"inherit"}},`${on?"✓ ":""}${md.icon} ${md.label}`);
+      c.setAttribute('data-ctmode',md.key);
+      c.addEventListener('click',()=>{ const ms=ctShowModes(m0); m0.showModes=ms.includes(md.key)?ms.filter(y=>y!==md.key):[...ms,md.key]; render(); });
+      chips.appendChild(c); });
+    m.appendChild(chips);
+    m.appendChild(div({style:{fontSize:"10px",color:"#475569",marginBottom:"12px",lineHeight:1.5}},cur.length?"選んだモードの画面すべてに出ます（記録は同じ1つ）。":`選ばないときは既定モード（${dm?dm.icon+" "+dm.label:"生活"}）に出ます。`)); }
   // 間隔
   m.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"6px"}},"間隔"));
   const iRow=div({style:{display:"flex",gap:"8px",alignItems:"center",marginBottom:"12px"}});
@@ -20695,6 +20750,7 @@ function renderCustomTodoModal(){
         if(!(m0.label||"").trim()){alert("名前を入力してください");return;}
         const data={uid:m0.uid||Date.now(),label:m0.label.trim(),mode:m0.mode==='timer'?'timer':'check',itype:m0.itype||"week",n:Math.max(1,m0.n||1),startDate:m0.startDate||todayStr(),timeH:m0.timeH!=null?m0.timeH:null,timeM:m0.timeH!=null?(m0.timeM||0):0,endH:m0.timeH!=null&&m0.endH!=null?m0.endH:null,endM:m0.timeH!=null&&m0.endH!=null?(m0.endM||0):null,endNextDay:!!(m0.timeH!=null&&m0.endH!=null&&m0.endNextDay),startNextDay:!!(m0.timeH!=null&&m0.startNextDay),color:m0.color||"#38bdf8",weekdays:(m0.itype==="week"&&m0.weekdays)?[...m0.weekdays]:[],shifts:m0.shifts?[...m0.shifts]:[],weekdayTimes:(m0.weekdayTimes&&Object.keys(m0.weekdayTimes).length)?JSON.parse(JSON.stringify(m0.weekdayTimes)):undefined,byShiftSchedule:!!m0.byShiftSchedule,shiftSchedule:(m0.byShiftSchedule&&m0.shiftSchedule)?JSON.parse(JSON.stringify(m0.shiftSchedule)):undefined,reschedules:(Array.isArray(m0.reschedules)&&m0.reschedules.length)?JSON.parse(JSON.stringify(m0.reschedules)):undefined,fromDone:!!m0.fromDone,alexa:(m0.alexa&&m0.alexa.t)?{...m0.alexa}:undefined};
         { const _r=remindStored(evRemindOf(m0),ctRemindRelative(m0),ctRemindStart(m0)); if(_r) data.remind=_r; }   // ⏰ リマインドの印
+        { const _ms=ctShowModes(m0); if(_ms.length) data.showModes=[..._ms]; }   // 🕒 表示するモード（v15.108）
         if(m0.uid){
           const prev=(state.customTodos||[]).find(x=>x.uid===m0.uid);
           // 既存の編集は「今日以降のみ」反映：変更前の定義を昨日までの過去バージョンとして凍結

@@ -128,7 +128,7 @@ CODEMAP-INDEX.md の `##` 見出しと同じ区切り。大まかな行の位置
 | `state.logs` | `[{dateStr, hour, score, mental, symptoms, note, pressure, pressureDiff, pulse?}]`。日・時ごとの体調 | `getLog` / `setLog`、`renderScoreModal` |
 | `state.todos` | `{ "YYYY-MM-DD": { 項目id: {checked, time, startTime?, endTime?, sessions?[]} } }`。ルーティンの実施記録（キー `_todo`） | `setTodo`・`toggleTodoQuick`・`isTodoDone` |
 | ルーティンの項目 | `getTodoItems()`（既定は `TODO_ITEMS`・`type:"check"/"timer"`・`mode`）、まとめは `state.routines` | `saveTodoItems` / `saveRoutines` |
-| `state.customTodos` | 定期ルーティン（N日・N週ごと等）。計測は `ct*` 関数 | `saveCustomTodos` |
+| `state.customTodos` | 定期ルーティン（N日・N週ごと等）。計測は `ct*` 関数。`showModes`（表示するモード・v15.108）で出すモード画面を選ぶ（`ctInMode`） | `saveCustomTodos` |
 | `state.schedule` | `{ "YYYY-MM-DD": [{uid, title, startH, startM, endH, endM, endNextDay?, allDay?, endDate?, color, note?, place?, goalId?, …}] }` | `getEventsForDate`（単発＋複数日＋繰り返しを合わせて返す） |
 | `state.repeatEvents` | 繰り返し予定の配列（`repeatMatches(ev, ds)` で日付に当てはまるか判定） | `saveRepeatEvents` |
 | `state.planPatterns` | 毎週のパターン予定（睡眠など） | `effectivePattern`・`patternTimesFor` |
