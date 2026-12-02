@@ -38,7 +38,7 @@ CODEMAP-INDEX.md の `##` 見出しと同じ区切り。大まかな行の位置
 | 1278〜 | HTML生成ヘルパー | **`h` / `div` / `btn` / `span` / `txt`**、時刻入力の部品 |
 | 1325〜 | BACグラフ | Canvas のグラフ |
 | 1585〜 | **画面描画** | **`render`**、ヘッダー（`renderHeader` / `updateHeaderDynamic`）、ウィジェットの表示項目 |
-| 2010〜 | 就寝リズム | 就寝目標・ドリフト・寝支度 |
+| 2010〜 | 就寝リズム | 就寝目標・ドリフト・寝支度（寝支度にかける時間は `windLeadMin(ds)`：直ごとの `sleepGoal.windLeadByShift` → 共通 `windLeadMin`。夜の寝支度時刻は必ず `windTargetNightMin(ds)` から取る） |
 | 2307〜 | 🌙 睡眠前モード | `renderSleepMode` |
 | 2513〜 | 🧭 セルフモード | 気分の切り替え（落ち込み・たかぶり等の画面） |
 | 2526〜 | **🕒 ライフモード** | `DEFAULT_LIFE_MODES`、**`getModeLog` / `switchLifeMode` / `activeDay`**、Alexa 連携、モードの時間の修正・点検、自動切替（`autoModeTick`） |

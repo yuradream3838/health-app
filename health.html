@@ -258,7 +258,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.106"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.107"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -2018,7 +2018,10 @@ function getSleepGoal(){ return (state.sleepGoal&&state.sleepGoal.bedH!=null)?st
 function saveSleepGoal(){ try{ if(getSleepGoal())safeSet(STORAGE_KEY+"_sleepgoal",JSON.stringify(state.sleepGoal)); else localStorage.removeItem(STORAGE_KEY+"_sleepgoal"); }catch{} }
 function sleepTol(){ const g=getSleepGoal(); return (g&&g.tol>0)?g.tol:30; }
 function cdLeadMin(){ const g=getSleepGoal(); return ((g&&g.cdLeadH>0)?g.cdLeadH:3)*60; } // カウントダウン開始（目標の何時間前から）
-function windLeadMin(){ const g=getSleepGoal(); return (g&&g.windLeadMin>0)?g.windLeadMin:60; } // 寝支度は就寝の何分前
+function windLeadCommon(){ const g=getSleepGoal(); return (g&&g.windLeadMin>0)?g.windLeadMin:60; } // 寝支度は就寝の何分前（共通）
+// v15.107：直ごとの寝支度リード（sleepGoal.windLeadByShift={s1,s2,off,off2}・無い直は共通）
+function windLeadForShift(k){ const g=getSleepGoal(); const v=g&&g.windLeadByShift&&g.windLeadByShift[k]; return v>0?v:windLeadCommon(); }
+function windLeadMin(ds){ const g=getSleepGoal(); if(ds&&g&&g.windLeadByShift){ return windLeadForShift(getPlanShiftKey(ds)||"off"); } return windLeadCommon(); }
 // 睡眠目標が直別か（byShift または 連動先の睡眠パターンがbyShift）
 function sleepGoalByShift(){ const g=getSleepGoal(); if(!g)return false; if(g.byShift)return true; if(g.linkPatternUid){ const sp=(state.planPatterns||[]).find(x=>x.uid===g.linkPatternUid); if(sp&&sp.byShift)return true; } return false; }
 // 各直の就寝時刻 {H,M}（連動パターン→byShift設定→共通の順）
@@ -2032,20 +2035,19 @@ function bedTimeCommon(){ const g=getSleepGoal(); if(!g)return null; if(g.linkPa
 function syncWindPattern(){
   const g=getSleepGoal(); if(!g||!g.windPatternUid)return;
   const p=(state.planPatterns||[]).find(x=>x.uid===g.windPatternUid); if(!p)return;
-  const lead=windLeadMin();
-  const mk=(bedH,bedM)=>{ const bedTot=(bedH*60+(bedM||0)); const startTot=((bedTot-lead)%1440+1440)%1440; return {startH:Math.floor(startTot/60),startM:startTot%60,endH:bedH,endM:bedM||0}; };
-  if(sleepGoalByShift()){
+  const mk=(bedH,bedM,lead)=>{ const bedTot=(bedH*60+(bedM||0)); const startTot=((bedTot-lead)%1440+1440)%1440; return {startH:Math.floor(startTot/60),startM:startTot%60,endH:bedH,endM:bedM||0}; };
+  if(sleepGoalByShift()||g.windLeadByShift){ // 直ごとのリードがあれば、就寝が共通でも直別にする
     p.byShift=true; p.shiftTimes=p.shiftTimes||{};
-    SHIFT_OPTS.forEach(([k])=>{ const bt=bedTimeForShiftKey(k); if(bt){ const w=mk(bt.H,bt.M); p.shiftTimes[k]={on:true,startH:w.startH,startM:w.startM,endH:w.endH,endM:w.endM,nextDay:false}; } });
+    SHIFT_OPTS.forEach(([k])=>{ const bt=bedTimeForShiftKey(k); if(bt){ const w=mk(bt.H,bt.M,windLeadForShift(k)); p.shiftTimes[k]={on:true,startH:w.startH,startM:w.startM,endH:w.endH,endM:w.endM,nextDay:false}; } });
   } else {
-    p.byShift=false; const bt=bedTimeCommon(); if(bt){ const w=mk(bt.H,bt.M); p.startH=w.startH;p.startM=w.startM;p.endH=w.endH;p.endM=w.endM;p.nextDay=false; }
+    p.byShift=false; const bt=bedTimeCommon(); if(bt){ const w=mk(bt.H,bt.M,windLeadCommon()); p.startH=w.startH;p.startM=w.startM;p.endH=w.endH;p.endM=w.endM;p.nextDay=false; }
   }
   p.enabled=true; savePlanPatterns();
 }
 // 今夜の寝支度目安時刻（夜基準分）＝就寝目標−リード
 // 就寝の「夜」を所有する日：午前中（0〜11時）はまだ前夜の続きなので前日を指す
 function sleepNightDay(){ return new Date().getHours()<12 ? addDays(todayStr(),-1) : todayStr(); }
-function windTargetNightMin(ds){ const t=bedTargetNightMin(ds||sleepNightDay()); if(t==null)return null; return t-windLeadMin(); }
+function windTargetNightMin(ds){ ds=ds||sleepNightDay(); const t=bedTargetNightMin(ds); if(t==null)return null; return t-windLeadMin(ds); }
 function windCountdownMin(){ const t=windTargetNightMin(sleepNightDay()); if(t==null)return null; const now=new Date(); const nowN=toNightMin(now.getHours()*60+now.getMinutes()); return t-nowN; }
 function toNightMin(mins){ return mins<720?mins+1440:mins; } // 正午より前は翌日扱い（夜基準）
 function bedFloatToNightMin(bedFloat){ return toNightMin(Math.round(bedFloat*60)); }
@@ -2106,7 +2108,7 @@ function sleepRhythmSettingsCard(){
   const c=div({className:"card"}); c.id="sleep-settings";
   c.appendChild(div({style:{fontSize:"14px",fontWeight:700,color:"#a5b4fc",marginBottom:"4px"}},"🌙 就寝リズム"));
   c.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"10px",lineHeight:1.6}},"就寝が後ろにずれる「ドリフト」を防ぐための目標を設定します（今日ウィジェット・生活記録に反映）。起床時刻を一定に保つのが要です。"));
-  if(!state.sgDraft)state.sgDraft={bedH:(g?g.bedH:23),bedM:(g?g.bedM||0:30),wakeH:(g?g.wakeH:6),wakeM:(g?g.wakeM||0:30),tol:(g?g.tol||30:30),cdLeadH:(g&&g.cdLeadH)||3,byShift:!!(g&&g.byShift),shifts:(g&&g.shifts)?JSON.parse(JSON.stringify(g.shifts)):{},linkPatternUid:(g&&g.linkPatternUid)||null,windPatternUid:(g&&g.windPatternUid)||null,windLeadMin:(g&&g.windLeadMin)||60};
+  if(!state.sgDraft)state.sgDraft={bedH:(g?g.bedH:23),bedM:(g?g.bedM||0:30),wakeH:(g?g.wakeH:6),wakeM:(g?g.wakeM||0:30),tol:(g?g.tol||30:30),cdLeadH:(g&&g.cdLeadH)||3,byShift:!!(g&&g.byShift),shifts:(g&&g.shifts)?JSON.parse(JSON.stringify(g.shifts)):{},linkPatternUid:(g&&g.linkPatternUid)||null,windPatternUid:(g&&g.windPatternUid)||null,windLeadMin:(g&&g.windLeadMin)||60,windLeadByShift:(g&&g.windLeadByShift)?{...g.windLeadByShift}:null};
   const d=state.sgDraft; if(!d.shifts)d.shifts={};
   const tf=(label,getH,getM,set)=>{ const box=div({style:{flex:1}}); box.appendChild(div({style:{fontSize:"10px",color:"#64748b",marginBottom:"3px"}},label)); const i=document.createElement('input');i.type='time';i.value=`${String(getH()??0).padStart(2,'0')}:${String(getM()||0).padStart(2,'0')}`;i.style.cssText="width:100%;box-sizing:border-box;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#e2e8f0;font-size:15px;color-scheme:dark;font-family:inherit";i.addEventListener('change',e=>{const q=(e.target.value||'').split(':');const H=Number(q[0]),M=Number(q[1]);if(!isNaN(H)&&!isNaN(M))set(H,M);}); box.appendChild(i); return box; };
   // パターン予定の睡眠と連動
@@ -2152,6 +2154,17 @@ function sleepRhythmSettingsCard(){
   { const row=div({style:{display:"flex",gap:"6px",marginBottom:"12px"}}); [1,2,3,4,6].forEach(v=>{ const on=(d.cdLeadH||3)===v; const b=btn({style:{flex:1,padding:"7px 0",borderRadius:"7px",cursor:"pointer",fontSize:"12px",fontWeight:on?700:500,border:`1px solid ${on?"#38bdf8":"#334155"}`,background:on?"#0ea5e922":"transparent",color:on?"#38bdf8":"#64748b"}},`${v}時間前`); b.addEventListener('click',()=>{d.cdLeadH=v;render();}); row.appendChild(b); }); c.appendChild(row); }
   // 🛏 寝支度（ナイトルーティン）のパターン予定と連動＋時刻自動同期
   c.appendChild(div({style:{borderTop:"1px solid #1e293b",paddingTop:"10px",fontSize:"12px",fontWeight:700,color:"#a5b4fc",marginBottom:"6px"}},"🛏 寝支度（ナイトルーティン）"));
+  // v15.107：寝支度にかける時間（いつも表示・直ごとに変えられる）
+  { const LEADS=[30,45,60,90,120];
+    const leadRow=(cur,fn,attr)=>{ const row=div({style:{display:"flex",gap:"4px",marginBottom:"8px"}}); LEADS.forEach(v=>{ const onv=cur===v; const bb=btn({style:{flex:1,padding:"7px 0",borderRadius:"7px",cursor:"pointer",fontSize:"11px",fontWeight:onv?700:500,border:`1px solid ${onv?"#f59e0b":"#334155"}`,background:onv?"#f59e0b22":"transparent",color:onv?"#fbbf24":"#64748b"}},`${v}分`); bb.setAttribute('data-windlead',`${attr}:${v}`); bb.addEventListener('click',()=>fn(v)); row.appendChild(bb); }); return row; };
+    const per=!!d.windLeadByShift;
+    c.appendChild(div({style:{fontSize:"10px",color:"#64748b",marginBottom:"4px"}},per?"寝支度にかける時間（就寝目標の何分前から）— 直ごと":"寝支度にかける時間（就寝目標の何分前から）"));
+    if(!per) c.appendChild(leadRow(d.windLeadMin||60,v=>{d.windLeadMin=v;render();},"all"));
+    else SHIFT_OPTS.forEach(([k,lab])=>{ c.appendChild(div({style:{fontSize:"10px",color:"#94a3b8",marginBottom:"2px"}},lab)); c.appendChild(leadRow(d.windLeadByShift[k]||d.windLeadMin||60,v=>{d.windLeadByShift[k]=v;render();},k)); });
+    const tg=btn({style:{width:"100%",padding:"7px",borderRadius:"8px",cursor:"pointer",fontSize:"11px",marginBottom:"10px",border:`1px solid ${per?"#f59e0b":"#334155"}`,background:"transparent",color:per?"#fbbf24":"#64748b"}},per?"✓ 直ごとに変える（タップで全部同じにもどす）":"直ごと（1直・2直・休み）に変える");
+    tg.setAttribute('data-windlead','toggle');
+    tg.addEventListener('click',()=>{ if(per) d.windLeadByShift=null; else { const b=d.windLeadMin||60; d.windLeadByShift={}; SHIFT_OPTS.forEach(([k])=>d.windLeadByShift[k]=b); } render(); });
+    c.appendChild(tg); }
   { const pats=(state.planPatterns||[]).filter(p=>p.uid!==d.linkPatternUid);
     const on=!!d.windPatternUid;
     const b=btn({style:{width:"100%",padding:"9px",borderRadius:"8px",cursor:"pointer",fontWeight:600,fontSize:"12px",marginBottom:on?"6px":"10px",border:`1px solid ${on?"#f59e0b":"#334155"}`,background:on?"#f59e0b22":"transparent",color:on?"#fbbf24":"#64748b"}},on?"🔗 パターン予定と連動: ON":"🔗 パターン予定と連動: OFF");
@@ -2163,13 +2176,11 @@ function sleepRhythmSettingsCard(){
         pats.forEach(p=>{const o=document.createElement('option');o.value=p.uid;o.textContent=p.title||"（無題）";if(String(p.uid)===String(d.windPatternUid))o.selected=true;sel.appendChild(o);});
         sel.addEventListener('change',e=>{ d.windPatternUid=isNaN(+e.target.value)?e.target.value:+e.target.value; render(); }); c.appendChild(sel);
         c.appendChild(div({style:{fontSize:"10px",color:"#64748b",marginBottom:"8px",lineHeight:1.5}},"このパターンの時刻を「就寝目標の◯分前〜就寝目標」に自動同期します（直別・パターン連動にも追従）。予定タブにも反映されます。"));
-        c.appendChild(div({style:{fontSize:"10px",color:"#64748b",marginBottom:"4px"}},"寝支度は就寝目標の何分前から"));
-        { const row=div({style:{display:"flex",gap:"6px",marginBottom:"10px"}}); [30,45,60,90].forEach(v=>{ const onv=(d.windLeadMin||60)===v; const bb=btn({style:{flex:1,padding:"7px 0",borderRadius:"7px",cursor:"pointer",fontSize:"12px",fontWeight:onv?700:500,border:`1px solid ${onv?"#f59e0b":"#334155"}`,background:onv?"#f59e0b22":"transparent",color:onv?"#fbbf24":"#64748b"}},`${v}分前`); bb.addEventListener('click',()=>{d.windLeadMin=v;render();}); row.appendChild(bb); }); c.appendChild(row); }
       }
     }
   }
   const save=btn({style:{width:"100%",padding:"11px",borderRadius:"8px",border:"none",background:"linear-gradient(135deg,#6366f1,#a855f7)",color:"#fff",fontSize:"13px",fontWeight:700,cursor:"pointer"}},"✅ 保存");
-  save.addEventListener('click',()=>{ const linked=d.linkPatternUid||undefined; state.sleepGoal={bedH:d.bedH,bedM:d.bedM||0,wakeH:d.wakeH,wakeM:d.wakeM||0,tol:d.tol||30,cdLeadH:d.cdLeadH||3,byShift:linked?false:!!d.byShift,shifts:(!linked&&d.byShift)?JSON.parse(JSON.stringify(d.shifts||{})):undefined,linkPatternUid:linked,windPatternUid:d.windPatternUid||undefined,windLeadMin:d.windLeadMin||60}; saveSleepGoal(); syncWindPattern(); state.sgDraft=null; showToast("🌙 就寝リズムを保存しました","#a5b4fc"); render(); });
+  save.addEventListener('click',()=>{ const linked=d.linkPatternUid||undefined; state.sleepGoal={bedH:d.bedH,bedM:d.bedM||0,wakeH:d.wakeH,wakeM:d.wakeM||0,tol:d.tol||30,cdLeadH:d.cdLeadH||3,byShift:linked?false:!!d.byShift,shifts:(!linked&&d.byShift)?JSON.parse(JSON.stringify(d.shifts||{})):undefined,linkPatternUid:linked,windPatternUid:d.windPatternUid||undefined,windLeadMin:d.windLeadMin||60,windLeadByShift:d.windLeadByShift?{...d.windLeadByShift}:undefined}; saveSleepGoal(); syncWindPattern(); state.sgDraft=null; showToast("🌙 就寝リズムを保存しました","#a5b4fc"); render(); });
   c.appendChild(save);
   if(g){ c.appendChild(btn({style:{width:"100%",padding:"8px",marginTop:"8px",background:"transparent",border:"1px solid #7f1d1d",borderRadius:"8px",color:"#f87171",fontSize:"12px",cursor:"pointer"},onClick:()=>{ if(confirm("就寝リズムの目標を削除しますか？")){ state.sleepGoal=null; saveSleepGoal(); state.sgDraft=null; render(); } }},"🗑 就寝リズムを削除")); }
   return c;
@@ -9213,7 +9224,7 @@ function renderNightGatePanel(){
   { const night=sleepNightDay(), w=windTargetNightMin(night), b=bedTargetNightMin(night), g=nightGateRec(night);
     const st=g.startedAt?`✅ ${hhmm(new Date(g.startedAt).getHours(),new Date(g.startedAt).getMinutes())} に始めた`:g.exception?`今夜は例外（${g.exception.reason}）`:(windDownAt()?"✅ 寝支度を始めています":(g.until&&g.until>Date.now()?`⏰ 延長中（${hhmm(new Date(g.until).getHours(),new Date(g.until).getMinutes())}まで）`:""));
     card.appendChild(div({style:{fontSize:"12px",color:"#e2e8f0",padding:"8px 10px",background:"#0f172a",borderRadius:"8px",marginBottom:"8px",lineHeight:1.6}},
-      w==null?"就寝の目標が決まっていません（🌙就寝リズムで決めると出るようになります）":`今夜：${fmtHM(w)} にお知らせ（就寝目標 ${fmtHM(b)}）${st?`　${st}`:""}`)); }
+      w==null?"就寝の目標が決まっていません（🌙就寝リズムで決めると出るようになります）":`今夜：${fmtHM(w)} にお知らせ（就寝目標 ${fmtHM(b)}・${windLeadMin(night)}分前）${st?`　${st}`:""}`)); }
   // 直近14夜
   { const rows=[]; for(let i=1;i<=14;i++){ const ds=addDays(sleepNightDay(),-i), g=nightGateRec(ds); if(!g.shownAt&&!g.startedAt&&!g.exception) continue;
       const w=windTargetNightMin(ds); let t="";
@@ -10466,7 +10477,7 @@ function alexaReservationsAll(){
         const bref=alexaRefOf({alexa:sl.bed});
         if(bref) out.push(alexaPlanItem(ds,bt,bref,"🌙 就寝の目標","bed"));
         const wref=alexaRefOf({alexa:sl.wind});
-        if(wref) out.push(alexaPlanItem(ds,bt-windLeadMin(),wref,"🛏 寝支度の目標","wind"));
+        if(wref) out.push(alexaPlanItem(ds,bt-windLeadMin(ds),wref,"🛏 寝支度の目標","wind"));
       }
     }catch(_){}
     // ④ 休肝日の声かけ（勤務の終わり／休みの日は設定の時刻）
