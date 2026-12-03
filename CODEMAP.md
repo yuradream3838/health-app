@@ -29,7 +29,7 @@ CODEMAP-INDEX.md の `##` 見出しと同じ区切り。大まかな行の位置
 | だいたいの行 | 区切り | 中身 |
 |---|---|---|
 | 58〜 | エフェクト | `showToast`・紙吹雪 |
-| 111〜 | 容量チェック・アーカイブ | `getStorageUsage`、年ごとの書き出し（`archiveYearData` / `exportArchiveYear` / `mergeArchive`） |
+| 111〜 | 容量チェック・アーカイブ | `getStorageUsage`、年ごとの書き出し（`archiveYearData` / `exportArchiveYear` / `mergeArchive`）、書き出した年を見る（`getArchivedYears` / `openArchivedYear` / `archivedYearsRow` → `viewBackupPayload` が年ごとの記録なら今のデータに重ねる。閲覧中は `safeSet` が保存しない） |
 | 261〜 | 定数・保存の仕組み | `APP_VERSION`・`STORAGE_KEY`・`AI_ENDPOINT`、**`SAVE_TARGETS`**、元に戻す（`pushUndo` / `doUndo`）、🕘 保存の履歴（`recordSave` / `restoreSave`） |
 | 450〜 | 初期データの定義 | `TODO_ITEMS`（ルーティン項目）、`SHIFT_TYPES`、シフトパターン、`DRINK_TYPES`、`FOOD_CATS` |
 | 731〜 | ユーティリティ | `todayStr`・色の計算・`outlineDarkText` / `tintSurfaces`・天気 |
