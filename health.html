@@ -308,7 +308,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.114"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.115"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -11118,9 +11118,9 @@ function collectSearchItems(){
   // 1. 予定（直接・単発）
   Object.keys(state.schedule||{}).forEach(dsk=>{
     (state.schedule[dsk]||[]).forEach(e=>{
-      items.push({name:e.title||"(無題)",src:e.fromTask?"todo":"direct",
+      items.push({name:e.title||"(無題)",src:"direct",extra:[e.place,e.note].filter(Boolean).join(" "),date:dsk,
         srcLabel:e.fromTask?"予定（TODO由来）":"予定（直接）",icon:"📅",
-        detail:`${md(dsk)}${e.allDay?" 終日":" "+hm(e.startH,e.startM)}`,
+        detail:`${dsk.slice(0,4)!==todayStr().slice(0,4)?dsk.slice(0,4)+"/":""}${md(dsk)}(${WD[parseDS(dsk).getDay()]})${e.endDate&&e.endDate>dsk?`〜${md(e.endDate)}`:""}${e.allDay?" 終日":" "+hm(e.startH,e.startM)}${e.place?` 📍${e.place}`:""}`,
         onTap:()=>{ state.widget=false; state.viewDate=dsk; state.tab="予定"; state.scheduleSubTab="日";
           state.modal="addEvent";state.editEventUid=e.uid;state.editEventIsRepeat=false;state.editEventDate=dsk;state.eventEditMode=false;
           state.newEvTitle=e.title;state.newEvH=e.startH;state.newEvM=e.startM;state.newEvEndH=e.endH;state.newEvEndM=e.endM;
@@ -11131,7 +11131,7 @@ function collectSearchItems(){
   // 2. 予定（繰り返し）
   (state.repeatEvents||[]).forEach(e=>{
     const rl=e.repeatType==="daily"?"毎日":e.repeatType==="weekly"?`毎週 ${(e.weekdays||[]).map(i=>WD[i]).join("・")}`:e.repeatType==="monthly"?"毎月":"繰り返し";
-    items.push({name:e.title||"(無題)",src:e.fromTask?"todo":"direct",
+    items.push({name:e.title||"(無題)",src:"direct",extra:[e.place,e.note].filter(Boolean).join(" "),
       srcLabel:e.fromTask?"予定（TODO由来・繰り返し）":"予定（繰り返し）",icon:"🔁",
       detail:`${rl}${e.allDay?" 終日":" "+hm(e.startH,e.startM)}`,
       onTap:()=>{ state.widget=false; state.tab="予定"; state.scheduleSubTab="日"; state.viewDate=todayStr();
@@ -11141,9 +11141,14 @@ function collectSearchItems(){
         state.newEvWeekdays=(e.weekdays&&e.weekdays.length)?[...e.weekdays]:[parseDS(e.startDate||todayStr()).getDay()];state.newEvDate=todayStr();state.newEvEndDate=null;
         state.newEvFromTask=e.fromTask||null;state.newEvGoalId=e.goalId||null;state.newEvNdId=e.ndId||null;state.newEvAlexa=e.alexa||null;state.newEvAllDay=!!e.allDay;state.newEvRefOnly=!!e.refOnly;state.newEvPlace=e.place||"";state.newEvNote=e.note||"";state.newEvPreDays=e.preDays||0;state.newEvRemind=evRemindOf(e);state.editScope="this";render(); }});
   });
+  // 2b. 実績（実際にやったこと。提案で取り込んだ過去の予定も・v15.115）
+  (state.dailies||[]).forEach(d=>{ (d.actuals||[]).forEach(a=>{ if(!a||!a.title) return; const dsk=d.dateStr;
+    items.push({name:a.title,src:"actual",extra:a.note||"",date:dsk,srcLabel:"実績",icon:"✅",
+      detail:`${dsk.slice(0,4)!==todayStr().slice(0,4)?dsk.slice(0,4)+"/":""}${md(dsk)}(${WD[parseDS(dsk).getDay()]}) ${a.startNextDay?"翌":""}${hm(a.startH,a.startM)}`,
+      onTap:()=>{ state.widget=false; state.viewDate=dsk; state.tab="予定"; state.scheduleSubTab="日"; openActualEdit(dsk,a.uid,a.startH); }}); }); });
   // 3. 定期ルーティン
   (state.customTodos||[]).forEach(ct=>{
-    items.push({name:ct.label||"(無題)",src:"routine",srcLabel:"定期ルーティン",icon:"🔁",
+    items.push({name:ct.label||"(無題)",src:"routine",srcLabel:"定期ルーティン",icon:"🔁",extra:ct.note||"",
       detail:customTodoIntervalLabel(ct),
       onTap:()=>{ state.widget=false; state.tab="タスク"; state.taskSubTab="定期ルーティン"; state.customTodoModal={...ct}; render(); }});
   });
@@ -11162,7 +11167,7 @@ function collectSearchItems(){
   // 6. 目標（ツリー・下位まで）
   const GP={daily:"日次",weekly:"週間",monthly:"月次",quarterly:"四半期",yearly:"年間"};
   const walkGoals=nodes=>{(nodes||[]).forEach(n=>{
-    items.push({name:n.text||"(無題)",src:"goal",
+    items.push({name:n.text||"(無題)",src:"goal",extra:n.note||"",
       srcLabel:"目標"+(n.periodType&&GP[n.periodType]?`（${GP[n.periodType]}）`:""),icon:"🎯",
       detail:n.done?"達成":"未達成",
       onTap:()=>{ state.widget=false; state.tab="タスク"; state.taskSubTab="目標"; state.goalView="tree"; state.goalTreeModal={mode:"edit",id:n.id,text:n.text||""}; render(); }});
@@ -11171,24 +11176,28 @@ function collectSearchItems(){
   walkGoals(state.goalTree);
   // 7. TODO
   ((state.tasks&&state.tasks.todo)||[]).forEach(t=>{
-    items.push({name:t.text||"(無題)",src:"todo",srcLabel:"TODO",icon:"✅",
+    items.push({name:t.text||"(無題)",src:"todo",srcLabel:"TODO",icon:"☑️",extra:t.note||"",
       detail:t.done?"完了":"未完了",
       onTap:()=>{ state.widget=false; state.tab="タスク"; state.taskSubTab="TODO"; render(); }});
   });
   return items;
 }
+// 検索用に文字をそろえる（v15.115）：全角/半角・大文字/小文字・カタカナ/ひらがな・空白の違いを無視
+function searchNorm(t){ return String(t||"").normalize("NFKC").toLowerCase().replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60)).replace(/\s+/g,""); }
+function searchMatch(it,words){ const hay=searchNorm(it.name)+"\u0000"+searchNorm(it.extra||""); return words.every(w=>hay.includes(w)); }
 function renderScheduleSearch(){
   const wrap=div({});
   if(state.searchQ==null)state.searchQ="";
   if(!state.searchSrc)state.searchSrc="all";
+  if(!(state.searchLimit>0))state.searchLimit=200;
   wrap.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"8px",lineHeight:1.6}},
-    "名前で検索し、どこで設定したか（予定・定期ルーティン・ルーティン・パターン・目標・TODO）を確認して、その設定画面へ移動できます。"));
+    "名前・場所・メモで探し、どこで設定したか（予定・実績・定期ルーティン・ルーティン・パターン・目標・TODO）を確認して、その画面へ移動できます。空白で区切ると、全部を含むものだけ。全角/半角・カタカナ/ひらがなの違いは気にしません。"));
   const inp=document.createElement('input');
   inp.type='search'; inp.placeholder="🔍 名前で検索...";
   inp.value=state.searchQ;
   inp.style.cssText="width:100%;box-sizing:border-box;padding:11px 13px;background:#0f172a;border:1px solid #334155;border-radius:10px;color:#e2e8f0;font-size:15px;font-family:inherit;margin-bottom:10px";
   wrap.appendChild(inp);
-  const SRC=[["all","すべて"],["direct","予定（直接）"],["routine","定期ルーティン"],["daily","ルーティン"],["pattern","パターン"],["goal","目標"],["todo","TODO"]];
+  const SRC=[["all","すべて"],["direct","予定"],["actual","実績"],["routine","定期ルーティン"],["daily","ルーティン"],["pattern","パターン"],["goal","目標"],["todo","TODO"]];
   const chipRow=div({style:{display:"flex",flexWrap:"wrap",gap:"5px",marginBottom:"12px"}});
   SRC.forEach(([k,l])=>{
     const on=state.searchSrc===k;
@@ -11202,17 +11211,20 @@ function renderScheduleSearch(){
   const all=collectSearchItems();
   const draw=()=>{
     resBox.innerHTML='';
-    const q=(state.searchQ||"").trim().toLowerCase();
+    const q=(state.searchQ||"").trim(), words=q.split(/[\s\u3000]+/).map(searchNorm).filter(Boolean);
     let list=all;
     if(state.searchSrc!=="all") list=list.filter(it=>it.src===state.searchSrc);
-    if(q) list=list.filter(it=>it.name.toLowerCase().includes(q));
+    if(words.length) list=list.filter(it=>searchMatch(it,words));
+    // 日付のあるもの（予定・実績）は今日に近い順（これからの分→過去の分）、日付の無いものはその後
+    { const T=todayStr(), key=it=>!it.date?3e9:(it.date>=T?(Date.parse(it.date)-Date.parse(T)):(1.5e9+Date.parse(T)-Date.parse(it.date))/1);
+      list=list.map((it,i)=>({it,i,k:key(it)})).sort((a,b)=>a.k-b.k||a.i-b.i).map(x=>x.it); }
     if(!q && state.searchSrc==="all"){
       resBox.appendChild(div({style:{fontSize:"12px",color:"#475569",textAlign:"center",padding:"24px 0"}},"名前を入力、または上のカテゴリで絞り込み"));
       return;
     }
     if(list.length===0){ resBox.appendChild(div({style:{fontSize:"12px",color:"#475569",textAlign:"center",padding:"24px 0"}},"該当なし")); return; }
-    resBox.appendChild(div({style:{fontSize:"10px",color:"#64748b",marginBottom:"6px"}},`${list.length}件`));
-    list.slice(0,200).forEach(it=>{
+    resBox.appendChild(div({style:{fontSize:"10px",color:"#64748b",marginBottom:"6px"}},`${list.length}件${list.length>state.searchLimit?`（今日に近い順に ${state.searchLimit}件まで表示）`:""}`));
+    list.slice(0,state.searchLimit).forEach(it=>{
       const row=div({className:"card",style:{padding:"10px 12px",marginBottom:"6px",display:"flex",alignItems:"center",gap:"10px",cursor:"pointer"}});
       row.appendChild(div({style:{fontSize:"18px",flexShrink:0}},it.icon));
       row.appendChild(div({style:{flex:1,minWidth:0}},[
@@ -11223,8 +11235,10 @@ function renderScheduleSearch(){
       row.addEventListener('click',it.onTap);
       resBox.appendChild(row);
     });
+    if(list.length>state.searchLimit){ const mb=btn({style:{width:"100%",padding:"9px",borderRadius:"8px",border:"1px solid #334155",background:"transparent",color:"#94a3b8",fontSize:"12px",cursor:"pointer",fontFamily:"inherit"}},`▼ もっと見る（あと${list.length-state.searchLimit}件）`);
+      mb.setAttribute('data-searchmore','1'); mb.addEventListener('click',()=>{ state.searchLimit+=200; draw(); }); resBox.appendChild(mb); }
   };
-  inp.addEventListener('input',e=>{ state.searchQ=e.target.value; draw(); });
+  inp.addEventListener('input',e=>{ state.searchQ=e.target.value; state.searchLimit=200; draw(); });
   draw();
   return wrap;
 }
