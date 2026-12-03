@@ -205,6 +205,7 @@ function archInject(v){ if(!v) return 0; let n=0;
 // 起動したら読み戻す（同期の「変更」にはしない＝ConoHa の新しい分を上書きしない）
 async function archCacheLoad(){
   if(!getArchYears().length) return;
+  try{ saveSyncStamps(getSyncStamps()); }catch(_){}   // ConoHa に置く年の古い時刻を片付ける（v15.116）
   let v=null; try{ v=await archCacheRead(); }catch(_){ return; }
   if(!v||state.viewingBackup) return;
   try{ if(typeof syncStampNow==='function') syncStampNow(); }catch(_){}
@@ -308,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.115"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.116"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -19482,7 +19483,15 @@ function syncBuild(units){
   return p;
 }
 function getSyncStamps(){ try{ const o=JSON.parse(localStorage.getItem(STORAGE_KEY+"_syncstamps")||"null"); return (o&&typeof o==="object")?o:{}; }catch(_){ return {}; } }
-function saveSyncStamps(o){ try{ localStorage.setItem(STORAGE_KEY+"_syncstamps",JSON.stringify(o)); }catch(_){} }
+// ConoHa に置く年（archYears）のユニットの時刻は、30日より古いもの・新しい500件より後のものは端末に残さない（v15.116）。
+// その年は片方にしか無ければ有るほうを残す決まり（syncArchKey）なので、古い時刻は要らない。残すと記録より大きくなり、容量を使う
+const SYNC_ARCH_STAMP_KEEP=30*86400000;
+function saveSyncStamps(o){ try{
+  if(getArchYears().length){ const lim=Date.now()-SYNC_ARCH_STAMP_KEEP, ak=[];
+    Object.keys(o).forEach(k=>{ if(!syncArchKey(k)) return; if(o[k]<lim) delete o[k]; else ak.push(k); });
+    // ファイルから戻したときなど一度に大量に付いた分は、新しい500件だけ残す（直した分を伝えるのには足りる）
+    if(ak.length>500){ ak.sort((a,b)=>o[b]-o[a]); ak.slice(500).forEach(k=>delete o[k]); } }
+  localStorage.setItem(STORAGE_KEY+"_syncstamps",JSON.stringify(o)); }catch(_){} }
 let _syncPrevUnits=null, _syncStampTimer=null;
 // 前に見たときと比べて、変わった・消えたユニットに今の時刻を付ける（はじめては基準を覚えるだけ）
 function syncStampNow(){
@@ -19507,6 +19516,7 @@ function syncDupSig(x){ if(!x||typeof x!=="object") return null;
 // 年ごとに ConoHa に置いている年の記録のユニットか（logs / dailies / todos / modeLog の日付から）
 function syncArchKey(k){ const a=k.split("|"); if(a.length<2||!["logs","dailies","todos","modeLog"].includes(a[0])) return false; return isArchDs(a[1]); }
 function syncMerge(L,Ls,S,Ss){
+  if(S&&Array.isArray(S.archYears)) S.archYears.forEach(addArchYear);   // v15.116
   const Lu=syncUnits(L), Su=syncUnits(S), out=new Map(), st={}; let fromL=0, fromS=0;
   const newerL=(L.exportedAt||"")>(S.exportedAt||"");
   new Set([...Lu.keys(),...Su.keys(),...Object.keys(Ls||{}),...Object.keys(Ss||{})]).forEach(k=>{
