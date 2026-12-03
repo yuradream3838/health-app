@@ -1,6 +1,6 @@
 <?php
 // ─────────────────────────────────────────────────────────────
-// 体調管理 ☁️ 「限定書き込み提案」受け箱（propose.php） v1
+// 体調管理 ☁️ 「限定書き込み提案」受け箱（propose.php） v1.1
 //
 // Muse がアプリ本体のデータ（sync.php の put）には一切触らず、
 // 「目標の追加・変更」「予定の追加」の提案だけを置くための専用入口。
@@ -29,7 +29,7 @@ const SYNC_AUTH_HASH   = '';
 const PROP_CREATE_HASH = '';   // 提案トークンの SHA-256（空なら提案の作成は無効）
 const ALLOWED_ORIGINS  = ['https://yuradream3838.github.io'];
 const PROP_DIR         = __DIR__ . '/sync_data/proposals';
-const MAX_BYTES        = 64 * 1024;        // 提案は小さいものだけ
+const MAX_BYTES        = 2 * 1024 * 1024;  // v1.1：実績（actual.add）だけの一括取り込み（3000件まで）のため 64KB→2MB。圧縮（HS1 の圧縮フラグ）推奨
 const EXPIRE_DAYS      = 14;               // 保留の期限
 
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';

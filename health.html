@@ -258,7 +258,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.110"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.111"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -19715,7 +19715,10 @@ function propShopDup(text){ return ((state.tasks&&state.tasks.shopping)||[]).som
 // 提案全体を確かめる → {ok, ops:[{op,dup}], reason, err}
 function propValidate(p){
   if(!p||typeof p!=="object"||p.v!==1) return {ok:false,err:"提案の形が違います"};
-  if(!Array.isArray(p.ops)||!p.ops.length||p.ops.length>20) return {ok:false,err:"操作の数が違います"};
+  // ops は1〜20個。actual.add だけの提案（過去の予定を実績としてまとめて取り込む）は3000個まで（v15.111）
+  if(!Array.isArray(p.ops)||!p.ops.length) return {ok:false,err:"操作の数が違います"};
+  const _bulk=p.ops.every(o=>o&&o.type==="actual.add");
+  if(p.ops.length>(_bulk?PROP_MAX_BULK:PROP_MAX_OPS)) return {ok:false,err:`操作の数が多すぎます（${_bulk?PROP_MAX_BULK:PROP_MAX_OPS}個まで）`};
   const ops=[];
   for(const o of p.ops){ const r=propCheckOp(o); if(r.err) return {ok:false,err:r.err}; ops.push(r); }
   const reason=typeof p.reason==="string"?p.reason.slice(0,1000):"";
@@ -19750,6 +19753,7 @@ async function propRefresh(force){
 function propItems(){ const done=getPropDone(), good=[], bad=[];
   getPropCache().items.forEach(x=>{ if(done.includes(x.id)) return; if(x.bad){ bad.push(x); return; } const v=propValidate(x.p); if(v.ok) good.push({...x,v}); else bad.push({...x,err:v.err}); });
   return {good,bad}; }
+const PROP_MAX_OPS=20, PROP_MAX_BULK=3000, PROP_BULK_VIEW=30;   // 提案の操作の数（実績だけなら3000まで）・まとめ表示にする境目（v15.111）
 const ACT_DEFAULT_COLOR="#f472b6";   // 実績の既定色（実績の追加画面と同じ）
 // 🎨 提案の予定に自分で選んだ色（提案ID→操作の番号→色。端末の中だけ・決めたら消す）（v15.94）
 function propPickedColor(id,i){ const m=(state.propColor||{})[id]; return m&&m[i]?m[i]:null; }
@@ -19765,6 +19769,7 @@ async function propDecide(id,approve){
       const it=getPropCache().items.find(x=>x.id===id); const v=it&&!it.bad?propValidate(it.p):null;
       if(!v||!v.ok){ showToast(`⚠ この提案は反映できません（${(v&&v.err)||"見つかりません"}）`,"#f97316"); return; }
       let g=0, sc=0, sh=0, ac=0, skip=0;
+      const actBuf={};   // 実績は日ごとにためて最後に1回で書く（数千件でも保存は1回）（v15.111）
       v.ops.forEach(({op,dup},_opi)=>{ if(dup){ skip++; return; }
         if(op.type==="goal.add"){ const node={id:gtNewId(),text:op.node.text,done:false,collapsed:false,children:[],periodType:op.node.periodType,periodKey:op.node.periodKey,...(op.node.note?{note:op.node.note}:{})};
           if(op.parentId===null) state.goalTree=[...(state.goalTree||[]),node]; else { const f=gtFind(op.parentId); if(!f){ skip++; return; } f.node.children=[...(f.node.children||[]),node]; f.node.collapsed=false; }
@@ -19772,16 +19777,18 @@ async function propDecide(id,approve){
         else if(op.type==="schedule.add"){ const e=op.entry; if(!state.schedule[op.date]) state.schedule[op.date]=[];
           state.schedule[op.date].push({uid:Date.now()+Math.random(),title:e.title,startH:e.startH,startM:e.startM,endH:e.endH,endM:e.endM,endNextDay:false,color:propPickedColor(id,_opi)||e.color||EV_DEFAULT,allDay:e.allDay,refOnly:false,...(e.note?{note:e.note}:{})});
           sc++; }
-        else if(op.type==="actual.add"){ const e=op.entry, d0=getDaily(op.date), L=d0.actuals||[];
+        else if(op.type==="actual.add"){ const e=op.entry, L=actBuf[op.date]||(actBuf[op.date]=[...(getDaily(op.date).actuals||[])]);
           if(L.some(x=>(x.title||"").trim()===e.title&&(x.startH||0)===e.startH&&(x.startM||0)===e.startM&&!!x.startNextDay===e.startNextDay)){ skip++; return; }
           let uid=Date.now(); while(L.some(x=>x.uid===uid)) uid++;
-          setDaily(op.date,{actuals:[...L,{uid,title:e.title,note:e.note||"",startH:e.startH,startM:e.startM,endH:e.endH,endM:e.endM,startNextDay:e.startNextDay,endNextDay:e.endNextDay,color:propPickedColor(id,_opi)||e.color||ACT_DEFAULT_COLOR,unplanned:e.unplanned}]});
+          L.push({uid,title:e.title,note:e.note||"",startH:e.startH,startM:e.startM,endH:e.endH,endM:e.endM,startNextDay:e.startNextDay,endNextDay:e.endNextDay,color:propPickedColor(id,_opi)||e.color||ACT_DEFAULT_COLOR,unplanned:e.unplanned});
           ac++; }
         else if(op.type==="shopping.add"){ if(propShopDup(op.text)){ skip++; return; }   // 同じ提案の中で同じ物が2回あっても1つだけ
           if(!state.tasks||typeof state.tasks!=="object") state.tasks={todo:[],shopping:[]};
           const list=state.tasks.shopping||[]; let uid=Date.now(); while(list.some(x=>x.uid===uid)) uid++;
           state.tasks.shopping=[...list,{uid,text:op.text,done:false,cat:op.cat}];
           sh++; } });
+      { const ds=Object.keys(actBuf); if(ds.length){ const set=new Set(ds); state.dailies=[...state.dailies.filter(d=>!set.has(d.dateStr)),...ds.map(d=>({...getDaily(d),actuals:actBuf[d],dateStr:d}))];
+          recordSave("📨 提案の実績",`${ac}件・${ds.length}日`,"propact:"+id); saveStorage(); } }
       if(g) saveGoalTree(); if(sc){ saveSchedule(); try{ alexaSyncPlan(true); }catch(_){} } if(sh) saveTasks();
       markPropDone(id);
       showToast(`📨 提案を反映しました（${[g?`目標${g}件`:"",sc?`予定${sc}件`:"",ac?`実績${ac}件`:"",sh?`買物${sh}件`:"",skip?`すでにある${skip}件は足さず`:""].filter(Boolean).join("・")||"変更なし"}）`,"#22c55e");
@@ -19818,8 +19825,17 @@ function proposalsCard(){
     const box=div({style:{padding:"9px 11px",borderRadius:"9px",background:"#0f172a",border:"1px solid #334155",marginBottom:"7px"}}); box.setAttribute('data-propitem',x.id);
     box.appendChild(div({style:{fontSize:"10px",color:"#64748b",marginBottom:"4px"}},`${fmtSyncTime(x.v.createdAt||x.at)} に届いた提案`));
     if(x.v.reason) box.appendChild(div({style:{fontSize:"12px",color:"#e2e8f0",lineHeight:1.6,marginBottom:"6px",whiteSpace:"pre-wrap"}},`💬 ${x.v.reason}`));
+    const _bulk=x.v.ops.length>PROP_BULK_VIEW, _all=!!(state.propShowAll||{})[x.id];
+    if(_bulk){ const ds=x.v.ops.map(o=>o.op.date).filter(Boolean).sort(), dupN=x.v.ops.filter(o=>o.dup).length, days=new Set(ds).size;
+      const sm=div({style:{fontSize:"12px",color:"#e2e8f0",lineHeight:1.7,padding:"7px 9px",borderRadius:"8px",background:"#8b5cf614",border:"1px solid #8b5cf644",marginBottom:"6px"}}); sm.setAttribute('data-propbulk',x.id);
+      sm.appendChild(div({style:{fontWeight:700}},`✅ 実際にやったことを ${x.v.ops.length}件まとめて記録`));
+      sm.appendChild(div({style:{fontSize:"11px",color:"#94a3b8"}},`${ds.length?`${mdLabel(ds[0])}${ds[0].slice(0,4)!==ds[ds.length-1].slice(0,4)?`（${ds[0].slice(0,4)}年）`:""}〜${mdLabel(ds[ds.length-1])}（${ds[ds.length-1].slice(0,4)}年）・${days}日ぶん`:""}${dupN?`・すでにある${dupN}件は足しません`:""}`));
+      sm.appendChild(div({style:{fontSize:"10px",color:"#64748b"}},"色は提案に付いている色（無ければ実績の既定色）。1件ずつの色選びは、件数が少ない提案だけです。"));
+      box.appendChild(sm); }
     x.v.ops.forEach((o,oi)=>{
+      if(_bulk&&!_all&&oi>=10) return;
       const tx=div({style:{flex:1,minWidth:0,fontSize:"12px",color:o.dup?"#64748b":"#cbd5e1",lineHeight:1.6}},propOpText(o.op,o.dup));
+      if(_bulk){ box.appendChild(div({style:{marginBottom:"3px"}},[tx])); return; }
       if((o.op.type!=="schedule.add"&&o.op.type!=="actual.add")||o.dup){ box.appendChild(div({style:{marginBottom:"3px"}},[tx])); return; }
       // 🎨 予定の色：自分で選んだ色＞提案に付いていた色＞既定色。タップでパレット
       const col=propPickedColor(x.id,oi)||o.op.entry.color||(o.op.type==="actual.add"?ACT_DEFAULT_COLOR:EV_DEFAULT), key=x.id+":"+oi, open=state.propColorOpen===key;
@@ -19830,6 +19846,8 @@ function proposalsCard(){
         pw.appendChild(colorPickerRow(col,c=>{ if(!state.propColor) state.propColor={}; state.propColor[x.id]={...(state.propColor[x.id]||{}),[oi]:c}; state.propColorOpen=null; render(); }));
         box.appendChild(pw); }
     });
+    if(_bulk){ const more=btn({style:{width:"100%",padding:"6px",marginTop:"3px",borderRadius:"7px",border:"1px solid #334155",background:"transparent",color:"#94a3b8",fontSize:"11px",cursor:"pointer",fontFamily:"inherit"}},_all?"▲ 先頭の10件だけにする":`▼ 全部見る（ほか${x.v.ops.length-10}件）`);
+      more.setAttribute('data-propmore',x.id); more.addEventListener('click',()=>{ state.propShowAll={...(state.propShowAll||{}),[x.id]:!_all}; render(); }); box.appendChild(more); }
     const row=div({style:{display:"flex",gap:"7px",marginTop:"7px"}});
     const ok=btn({style:{flex:1,padding:"9px",borderRadius:"8px",border:"none",background:"#8b5cf6",color:"#fff",fontSize:"13px",fontWeight:700,cursor:"pointer",fontFamily:"inherit",opacity:busy?0.6:1}},busy?"⏳ 反映しています…":"✓ 反映する");
     ok.setAttribute('data-propok',x.id); ok.addEventListener('click',()=>propDecide(x.id,true));
