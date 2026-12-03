@@ -2,7 +2,7 @@
 
 > このドキュメントはアプリの現状仕様をまとめた常設リファレンスです。
 > GitHub 上でいつでも閲覧でき、コードと一緒にバージョン管理されます。
-> 最終更新時点のアプリバージョン: **v15.111**
+> 最終更新時点のアプリバージョン: **v15.112**
 
 ---
 
@@ -104,6 +104,7 @@ if-then・つながり・MI各種・ウィジェット表示など）を**新し
 
 ### 4-1. 予定
 - 直接予定（単発）・繰り返し予定（毎日/毎週/毎月）
+- **📅 記録の開始日（v15.112）**（⚙設定の「📅 記録の開始日」・`state.recordStart`・`_recordstart`・バックアップと同期の対象）：この日**より前**の日は、パターン予定（`patternTimesFor`）・シフトのパターン（`getPatternShift`）・繰り返し予定（`getEventsForDate` の repeats）・定期ルーティン（`customTodoDue`）を出さない（`beforeRecordStart`）。その日に直接入れた予定・その日だけのシフト・実績・記録はそのまま。過去の予定を実績として取り込んだ日に、使っていなかったパターンが並ばないようにする。「開始日を決めない」で元に戻る（データは消えない）。
 - **🤖 AIのスケジュール提案の色（v15.93）**：予定タブ「日」の「🤖 AI提案」で出る提案カードの各行の左に色の四角。タップするとパレット（`colorPickerRow`）が開き、予定ごとに色を選べる。「この予定を登録」でその色の予定になる（選んでいなければ既定色 `EV_DEFAULT`）。⚙設定で**名前を付けた色**があれば、その一覧を【色の意味】として AI に渡し（`schedColorCtx`）、AI は内容に合う色をその中から選ぶ（返答の `events[].color`。一覧に無い色は捨てる `schedNormColors`）。名前を付けた色がなければ AI は色を付けない。会話で提案を更新しても、自分で選んだ色は同じ名前の予定に引き継ぐ。行の右に色の名前も出す。
 - **⏰ リマインドの印（v15.84）**：予定の追加・編集（単発・繰り返しとも）に「☐ ⏰ リマインドする」。印を付けると、**その日の何時に知らせてほしいか**（最初は予定の開始時刻・終日なら 09:00）と**リマインドのメモ**（200文字まで）を書ける。予定に `remind:{t:"HH:MM", note?}` として持つ（印が無い予定には `remind` 自体が無い。`t` は空でもよい）。予定を開いた情報表示に「⏰ リマインド：09:45 にリマインド：メモ」と出し、アプリ内の AI への質問（`qaEvText`）にも「🔔…」として渡す。**アプリ自身は通知しない**：☁️同期のデータ（`schedule[日付][]`／`repeatEvents[]`）を AI（Muse）が読んだときに、リマインドする予定だと分かるための印。
   - **v15.85：予定のほかにも同じ印**（共通の入力欄 `remindBox`・保存の形 `remindStored`・どれも `remind:{t:"HH:MM", note?}`、印なしは項目なし）。**ルーティン**＝⚙設定→ルーティン設定の各項目の「⏰」（`todoItems[].remind`）／**定期ルーティン**＝追加・編集画面（`customTodos[].remind`。最初の時刻は開始時刻があればそれ）／**TODO・やりたいこと**＝各行の「⏰ リマインド」（`tasks.todo[].remind`。時刻は期日があれば「期日の」）／**目標**＝目標の追加・編集画面（`goalTree` のノードの `remind`。時刻は「知らせる時刻」）。TODO・目標から「📅 予定に追加」で作る予定には、印をそのまま引き継ぐ。アプリ内の AI への質問にも「🔔…」として渡す（予定・定期ルーティン・TODO・目標）。買物リストと、シフトに合わせて出る🔁パターン予定には付けない。
@@ -958,7 +959,7 @@ if-then・つながり・MI各種・ウィジェット表示など）を**新し
 `_customtodos`（定期ルーティン）, `_schedule` / `_repeat`（予定）, `_planpatterns`（パターン予定）,
 `_tasks`（TODO/買物）, `_goaltree`（目標）, `_routines`（実績まとめグループ）, `_shift`（シフト）,
 `_rewards` / `_investactions` / `_investspends`（達成・未来投資）, `_modeinvest`（モード画面に出す未来投資の分類）, `_ifthen`,
-`_bacprofile` / `_alclimit` / `_cooloff` / `_nextdrink` / `_nextcare`（🩹 次にケアをする日・v15.83） / `_nextonsen`（♨️ 次に温泉に行く日・v15.86） / `_lockcfg`・`_locklog`・`_lockunlock`（🔒 体調ロック・v15.100） / `_nightgatecfg`（🌙 寝支度の時間のお知らせ・v15.104） / `_ytfavs`（🧘 最近の動画・v15.98） / `_nightritual` / `_lifevision`（減酒系）,
+`_bacprofile` / `_alclimit` / `_cooloff` / `_nextdrink` / `_recordstart`（📅 記録の開始日・v15.112） / `_nextcare`（🩹 次にケアをする日・v15.83） / `_nextonsen`（♨️ 次に温泉に行く日・v15.86） / `_lockcfg`・`_locklog`・`_lockunlock`（🔒 体調ロック・v15.100） / `_nightgatecfg`（🌙 寝支度の時間のお知らせ・v15.104） / `_ytfavs`（🧘 最近の動画・v15.98） / `_nightritual` / `_lifevision`（減酒系）,
 `_connectgoal` / `_ctjournal` / `_decisbalance` / `_values` / `_changeplan`（つながり・MI）,
 `_sleepgoal`（就寝リズム）, `_bodycomp`（体組成）, `_selfmodelog`（セルフモード履歴）, `_selfchecks`（セルフモードのチェック項目）,
 `_lifemodes`（ライフモード定義）, `_modelog`（ライフモードのタイムライン）, `_defaultmode`（既定モード）, `_automode`（自動切替ON/OFF＋直近の自動判定）,

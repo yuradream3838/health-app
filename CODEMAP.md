@@ -129,6 +129,7 @@ CODEMAP-INDEX.md の `##` 見出しと同じ区切り。大まかな行の位置
 | `state.todos` | `{ "YYYY-MM-DD": { 項目id: {checked, time, startTime?, endTime?, sessions?[]} } }`。ルーティンの実施記録（キー `_todo`） | `setTodo`・`toggleTodoQuick`・`isTodoDone` |
 | ルーティンの項目 | `getTodoItems()`（既定は `TODO_ITEMS`・`type:"check"/"timer"`・`mode`）、まとめは `state.routines` | `saveTodoItems` / `saveRoutines` |
 | `state.customTodos` | 定期ルーティン（N日・N週ごと等）。計測は `ct*` 関数。`showModes`（表示するモード・v15.108）で出すモード画面を選ぶ（`ctInMode`） | `saveCustomTodos` |
+| `state.recordStart` | 📅 記録の開始日（v15.112）。これより前の日は `beforeRecordStart(ds)` でパターン予定・シフトのパターン・繰り返し予定・定期ルーティンを作らない（`patternTimesFor` / `getPatternShift` / `getEventsForDate` / `customTodoDue` の入口で判定） | `setRecordStart` |
 | （計測の日またぎ・v15.109） | 夜中に始めた計測は始めた日の `todos` に残る。次の日の画面は `todoTimerDay(vd,item)` / `ctTimerDay(vd,ct)` で「前日の計測中」を引き継いで見せ、操作は前日の記録へ（`stopTodoTimerOn`・`ctTimerControls` が日を差し替える）。表示用は `ctTimerRec`（`_carryFrom` 付きの写し・保存しない） | — |
 | `state.schedule` | `{ "YYYY-MM-DD": [{uid, title, startH, startM, endH, endM, endNextDay?, allDay?, endDate?, color, note?, place?, goalId?, …}] }` | `getEventsForDate`（単発＋複数日＋繰り返しを合わせて返す） |
 | `state.repeatEvents` | 繰り返し予定の配列（`repeatMatches(ev, ds)` で日付に当てはまるか判定） | `saveRepeatEvents` |

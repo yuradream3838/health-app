@@ -258,7 +258,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.111"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.112"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -607,7 +607,13 @@ function setShiftPatternConfirm(next){
   if(!keep){ hit.forEach(ds=>setDayShift(ds,null)); showToast(`${hit.length}日を新しいパターンに合わせました`); }
 }
 // 指定日のパターン上のシフトキー（s1/s2/off）を返す。無効・範囲外はnull
+// 📅 記録の開始日（v15.112）：この日より前は、パターン予定・シフトのパターン・繰り返し予定・定期ルーティンを出さない
+// （その日に直接入れた予定・実績・記録はそのまま）。state.recordStart="YYYY-MM-DD"｜null（_recordstart）
+function getRecordStart(){ if(state.recordStart===undefined){ try{ const v=localStorage.getItem(STORAGE_KEY+"_recordstart"); state.recordStart=(v&&/^\d{4}-\d{2}-\d{2}$/.test(v))?v:null; }catch(_){ state.recordStart=null; } } return state.recordStart; }
+function setRecordStart(ds){ state.recordStart=(ds&&/^\d{4}-\d{2}-\d{2}$/.test(ds))?ds:null; try{ safeSet(STORAGE_KEY+"_recordstart",state.recordStart||""); }catch(_){} }
+function beforeRecordStart(ds){ const r=getRecordStart(); return !!(r&&ds&&ds<r); }
 function getPatternShift(ds){
+  if(beforeRecordStart(ds)) return null;
   const sp=state.shiftPattern;
   if(!sp||!sp.enabled||!Array.isArray(sp.grid)||!sp.grid.length)return null;
   const weeks=sp.weeks||sp.grid.length;
@@ -8034,7 +8040,7 @@ function getEventsForDate(vd){
       }
     });
   });
-  const repeats=(state.repeatEvents||[]).filter(ev=>repeatMatches(ev,vd)).map(e=>({...e,isRepeat:true}));
+  const repeats=beforeRecordStart(vd)?[]:(state.repeatEvents||[]).filter(ev=>repeatMatches(ev,vd)).map(e=>({...e,isRepeat:true}));   // 記録の開始日より前は繰り返し予定を出さない
   return [...singles,...multi,...repeats].sort((a,b)=>((a.startH||0)*60+(a.startM||0))-((b.startH||0)*60+(b.startM||0)));
 }
 
@@ -8606,6 +8612,7 @@ function effectivePattern(p, ds){
 // どの日に掛かっていたかを調べるために使う）
 function patternTimesFor(p,ds,ignoreHidden){
   if(!p||p.enabled===false)return null;
+  if(beforeRecordStart(ds)) return null;   // 記録の開始日より前は出さない（v15.112）
   const ov=(getDaily(ds).patternOv||{})[p.uid];
   if(ov&&ov.hidden&&!ignoreHidden)return null;
   if(ov&&ov.startH!=null) return {sH:ov.startH,sM:ov.startM||0,eH:ov.endH,eM:ov.endM||0,nextDay:!!ov.nextDay};
@@ -10424,6 +10431,21 @@ function getSettingsOpen(){
 function saveSettingsOpen(){ safeSet(STORAGE_KEY+'_setopen',JSON.stringify(getSettingsOpen())); }
 function isSettingOpen(key){ return !!getSettingsOpen()[key]; }
 function openSetting(key,on){ getSettingsOpen()[key]=(on!==false); saveSettingsOpen(); }
+// 📅 記録の開始日の設定カード（v15.112）
+function renderRecordStartPanel(){
+  const r=getRecordStart(), card=div({className:"card"}); card.setAttribute('data-recstartpanel','1');
+  card.appendChild(div({style:{fontSize:"14px",fontWeight:700,color:"#e2e8f0",marginBottom:"4px"}},`📅 記録の開始日${r?`：${r.replace(/-/g,"/")}`:""}`));
+  card.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"10px",lineHeight:1.7}},"この日より前の日は、パターン予定・シフトのパターン・繰り返し予定・定期ルーティンを出しません（このアプリを使い始める前の日に、使っていなかった予定が並ばないように）。その日に直接入れた予定・実績・記録はそのまま出ます。データは消えません。"));
+  const row=div({style:{display:"flex",gap:"6px",alignItems:"center"}});
+  const inp=document.createElement('input'); inp.type='date'; inp.value=r||""; inp.max=todayStr(); inp.className='sel'; inp.setAttribute('data-recstart','date'); inp.style.cssText="flex:1;padding:8px 10px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#e2e8f0;font-size:13px;font-family:inherit";
+  const save=btn({style:{padding:"8px 14px",borderRadius:"8px",border:"1px solid #38bdf8",background:"#0ea5e922",color:"#38bdf8",fontSize:"12px",fontWeight:700,cursor:"pointer",fontFamily:"inherit"}},"保存");
+  save.setAttribute('data-recstart','save');
+  save.addEventListener('click',()=>{ const v=inp.value; if(!v){ showToast("日付を選んでください"); return; } setRecordStart(v); showToast(`📅 記録の開始日を ${v.replace(/-/g,"/")} にしました`,"#38bdf8"); render(); });
+  row.appendChild(inp); row.appendChild(save); card.appendChild(row);
+  if(r){ const cl=btn({style:{width:"100%",marginTop:"8px",padding:"7px",borderRadius:"8px",border:"1px solid #334155",background:"transparent",color:"#94a3b8",fontSize:"11px",cursor:"pointer",fontFamily:"inherit"}},"開始日を決めない（全部の日にパターン予定などを出す）");
+    cl.setAttribute('data-recstart','clear'); cl.addEventListener('click',()=>{ setRecordStart(null); showToast("📅 記録の開始日をなしにしました"); render(); }); card.appendChild(cl); }
+  return card;
+}
 function collapsibleSetting(key,card){
   const open=isSettingOpen(key);
   const kids=[...card.childNodes];
@@ -10997,6 +11019,7 @@ function renderSettingsHub(){
   wrap.appendChild(collapsibleSetting('colors',renderColorLegendPanel()));
   wrap.appendChild(collapsibleSetting('shift',renderShiftPanel()));
   wrap.appendChild(collapsibleSetting('pattern',renderPlanPatternPanel()));
+  wrap.appendChild(collapsibleSetting('recstart',renderRecordStartPanel()));
   wrap.appendChild(collapsibleSetting('sleep',sleepRhythmSettingsCard()));
   wrap.appendChild(collapsibleSetting('nightgate',renderNightGatePanel()));
   wrap.appendChild(collapsibleSetting('routine',renderRoutinePanel()));
@@ -14707,6 +14730,7 @@ function customTodoDue(ct, ds){
   if((state.todos[ds]||{})[ct.uid]?.moved) return true;
   // 🆕 臨時でやる回（extra・v15.90）：該当日でなくても、その日に1回ぶん足す（チェック・時間計測ができる）
   if((state.todos[ds]||{})[ct.uid]?.extra) return true;
+  if(beforeRecordStart(ds)) return false;   // 記録の開始日より前は該当しない（v15.112）
   // 休止中の日は該当しない（ただし休止した日にすでに完了していた回は残す）
   if(ctPauseOn(ct,ds) && !(state.todos[ds]||{})[ct.uid]?.checked) return false;
   ct=customTodoCfgFor(ct,ds);
@@ -19289,6 +19313,7 @@ function buildBackupPayload(){
     ytFavs:getYtFavs(),                // 🧘 最近の動画（ヨガ・ストレッチ）
     lockCfg:getLockCfg(),              // 🔒 体調ロックの設定
     nightGateCfg:getNightGateCfg(),    // 🌙 寝支度の時間のお知らせの設定
+    recordStart:getRecordStart(),      // 📅 記録の開始日（v15.112・null＝決めていない）
     lockLog:getLockLog(),              // 🔒 体調ロックの記録
     foodCats:(Array.isArray(state.foodCats)&&state.foodCats.length)?{cats:state.foodCats,emoji:state.foodEmoji||{}}:null,
     anaChanges:state.anaChanges||[],
@@ -20053,6 +20078,7 @@ function applyBackupPayload(p){
   if(Array.isArray(p.ytFavs)){state.ytFavs=p.ytFavs;saveYtFavs();}
   if(p.lockCfg&&typeof p.lockCfg==="object"){state.lockCfg=p.lockCfg;saveLockCfg();}
   if(p.nightGateCfg&&typeof p.nightGateCfg==="object"){state.nightGateCfg=p.nightGateCfg;saveNightGateCfg();}
+  if(p.recordStart!==undefined&&(p.recordStart===null||typeof p.recordStart==="string")) setRecordStart(p.recordStart);
   if(Array.isArray(p.lockLog)){state.lockLog=p.lockLog;safeSet(STORAGE_KEY+"_locklog",JSON.stringify(p.lockLog));}
   if(p.sleepGoal&&typeof p.sleepGoal==="object"&&p.sleepGoal.bedH!=null){state.sleepGoal=p.sleepGoal;saveSleepGoal();}
   if(Array.isArray(p.bodyComps)){state.bodyComps=p.bodyComps;saveBodyComps();}
