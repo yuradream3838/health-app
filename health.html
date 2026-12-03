@@ -258,7 +258,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.109"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.110"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -2465,6 +2465,7 @@ function renderSleepMode(){
 
   // いまの体調（どのモード画面でも同じ内容・同じ保存先）
   appendModeCondition(inner,"#c4b5fd");
+  appendModeWater(inner,"#c4b5fd",activeDay(),peek);
 
   // ② 夜のルーティンに集中（チェックリスト）
   const items=windDownChecklistItems();
@@ -3801,7 +3802,22 @@ function renderNudgeConfig(inSettings){
 }
 // フルスクリーン：各生活モードの画面
 // 💧 水を1杯（0.2L）足す。モード画面のボタンはどれもこれを使う
-function addWaterGlass(vd){ const d=getDaily(vd); setDaily(vd,{water:Math.round(((d.water||0)+0.2)*10)/10}); showToast('💧 水 +0.2L'); render(); }
+function addWaterGlass(vd){ addWaterL(vd,0.2); }
+function addWaterL(vd,l){ const d=getDaily(vd), cur=d.water||0; if(l<0&&cur<=0) return; const nx=Math.max(0,Math.round((cur+l)*10)/10); setDaily(vd,{water:nx}); showToast(l>0?`💧 水 +${l}L（今日 ${nx}L）`:`💧 水 ${l}L（今日 ${nx}L）`); render(); }
+// 💧 飲水量（v15.110）：どのモード画面にも同じ行を出す（保存先は日記の飲水量 daily.water と同じ）
+function appendModeWater(inner,accent,vd,peek){
+  const w=getDaily(vd).water||0, box=div({style:{background:'#ffffff0d',border:'1px solid #ffffff14',borderRadius:'11px',padding:'8px 10px',marginBottom:'10px'}}); box.setAttribute('data-modewater','1');
+  const head=div({style:{display:'flex',alignItems:'center',gap:'6px',marginBottom:'6px'}});
+  head.appendChild(div({style:{flex:1,fontSize:'12px',color:'#cbd5e1'}},`💧 飲水量　今日 `)); head.firstChild.appendChild(span({style:{fontSize:'15px',fontWeight:800,color:accent}},`${w}L`));
+  box.appendChild(head);
+  const row=div({style:{display:'flex',gap:'5px'}});
+  [[0.1,'+0.1L'],[0.2,'+0.2L（1杯）'],[0.5,'+0.5L']].forEach(([l,t])=>{ const b=btn({style:{flex:l===0.2?1.6:1,padding:'8px 0',borderRadius:'8px',border:`1px solid ${accent}`,background:accent+'22',color:accent,fontSize:'12px',fontWeight:700,cursor:'pointer',fontFamily:'inherit'}},t);
+    b.setAttribute('data-modewateradd',String(l)); b.addEventListener('click',()=>addWaterL(vd,l)); row.appendChild(b); });
+  const m=btn({style:{flex:0.7,padding:'8px 0',borderRadius:'8px',border:'1px solid #ffffff22',background:'transparent',color:w>0?'#94a3b8':'#475569',fontSize:'12px',cursor:w>0?'pointer':'default',fontFamily:'inherit'}},'−0.1');
+  m.setAttribute('data-modewateradd','-0.1'); if(w>0) m.addEventListener('click',()=>addWaterL(vd,-0.1)); row.appendChild(m);
+  box.appendChild(row);
+  inner.appendChild(peek&&typeof peekDisabled==='function'?peekDisabled(box):box);
+}
 // 🍺 飲み物の追加画面を開く（アルコールタブと同じ）。nextDay＝翌日扱いで記録する（深夜0時すぎの基準日ずれ）
 function openAddDrink(nextDay){ const now=new Date(); state.modal="addDrink"; state.newDrink={typeId:"beer",ml:350,hour:now.getHours(),min:now.getMinutes(),pct:5,startNextDay:!!nextDay,tasting:{}}; state.drinkNoteOpen=undefined; render(); }
 // 🍽 食べたものの記録画面を開く（基準日の分）
@@ -4107,6 +4123,7 @@ function renderLifeScreen(){
   if(key==='life') inner.appendChild(careQuickRow(peek));
   // いまの体調（どのモード画面でも同じ内容・同じ保存先）
   appendModeCondition(inner,def.color,SELF_COND_PAL_LIFE);
+  appendModeWater(inner,def.color,vd,peek);
   const c=def.content;
   // ルーティン設定で「表示するモード」にこのモードを指定した項目を描画（食事モードは計測扱い）
   const addAssigned=()=>{ appendModeRoutines(inner,key,def.color,vd,c==='meal'||c==='eatout'); };   // 食事・外食は計測扱い
@@ -4118,14 +4135,12 @@ function renderLifeScreen(){
     addAssigned();
     const foodN=(getDaily(vd).foods||[]).length;
     inner.appendChild(lifeActionBtn(`🍽 食べたものを記録${foodN?`（${foodN}品）`:''}`,def.color,openFoodRecord));
-    inner.appendChild(lifeActionBtn('💧 水を1杯 飲んだ（+0.2L）',def.color,()=>addWaterGlass(vd)));
     inner.appendChild(nutriCard(vd,{next:true,plain:true}));
     { const sl=foodStaleLine(vd); if(sl) inner.appendChild(peek?peekDisabled(sl):sl); }
   } else if(c==='rest'){
     if(state.lifeBreathing) inner.appendChild(breathingGuide(def.color));
     inner.appendChild(lifeActionBtn(state.lifeBreathing?'🫁 呼吸をやめる':'🫁 深呼吸する（4-7-8）',def.color,()=>{ state.lifeBreathing=!state.lifeBreathing; render(); }));
     inner.appendChild(meditationTimerCard(def.color,peek));
-    inner.appendChild(lifeActionBtn('💧 水を1杯 飲んだ（+0.2L）',def.color,()=>addWaterGlass(vd)));
     inner.appendChild(div({style:{textAlign:'center',fontSize:'12px',color:'#94a3b8',lineHeight:1.6,margin:'6px 0 10px'}},'ゆっくり休もう。お酒以外の回復を大切に。'));
     addAssigned();
   } else if(c==='hobby'){
@@ -4154,13 +4169,11 @@ function renderLifeScreen(){
     if(state.lifeBreathing) inner.appendChild(breathingGuide(def.color));
     inner.appendChild(lifeActionBtn(state.lifeBreathing?'🫁 呼吸をやめる':'🫁 深呼吸する（4-7-8）',def.color,()=>{ state.lifeBreathing=!state.lifeBreathing; render(); }));
     inner.appendChild(lifeActionBtn('⚖️ 体重・体組成を記録',def.color,()=>{ openBodyCompForm(); }));
-    inner.appendChild(lifeActionBtn('💧 水を1杯 飲んだ（+0.2L）',def.color,()=>addWaterGlass(vd)));
   } else if(c==='eatout'){
     inner.appendChild(div({style:{textAlign:'center',fontSize:'13px',color:'#cbd5e1',lineHeight:1.7,marginBottom:'14px',whiteSpace:'pre-line'}},'外でのごはん。\nゆっくり味わって、食べたものを残そう。'));
     addAssigned();   // ルーティン設定で🍽️外食を選んだ項目（食事モードと同じく▶開始/⏹停止で時間を記録）
     const foodN=(getDaily(vd).foods||[]).length;
     inner.appendChild(lifeActionBtn(`🍽 食べたものを記録${foodN?`（${foodN}品）`:''}`,def.color,openFoodRecord));
-    inner.appendChild(lifeActionBtn('💧 水を1杯 飲んだ（+0.2L）',def.color,()=>addWaterGlass(vd)));
     inner.appendChild(nutriCard(vd,{next:true,plain:true}));
     { const sl=foodStaleLine(vd); if(sl) inner.appendChild(peek?peekDisabled(sl):sl); }
   } else if(c==='drinkout'){
@@ -4176,7 +4189,6 @@ function renderLifeScreen(){
       if(dl){ const w=div({style:{background:'#ffffff0d',border:'1px solid #ffffff14',borderRadius:'11px',padding:'9px 10px',marginBottom:'10px'}}); w.setAttribute('data-drinkoutlist','1');
         w.appendChild(div({style:{fontSize:'11px',color:'#94a3b8'}},'🍺 飲んだもの')); w.appendChild(dl); inner.appendChild(w); } }
     { const dr=getDaily(vd).drinks||[]; if(dr.length){ const bc=bacGraphCard(vd,dr,vd===todayStr(),{noCfg:true}); bc.setAttribute('data-modebac','1'); inner.appendChild(bc); } }   // 📊 血中アルコール推移
-    inner.appendChild(lifeActionBtn('💧 水を1杯 飲んだ（+0.2L）',def.color,()=>addWaterGlass(vd)));
     // 🍽 食べたもの・今の栄養（🍚食事・🍽️外食モードと同じ）
     { const foodN=(getDaily(vd).foods||[]).length; inner.appendChild(lifeActionBtn(`🍽 食べたものを記録${foodN?`（${foodN}品）`:''}`,def.color,openFoodRecord));
       inner.appendChild(nutriCard(vd,{next:true,plain:true})); }
@@ -4623,6 +4635,7 @@ function renderSelfMode(){
   appendModeCondition(inner,M.accent);
 
   const vd=activeDay();
+  appendModeWater(inner,M.accent,vd,peek);
   // ── モード別の中身 ──
   if(key==="drink"){
     const dd=getDaily(vd); const g=Math.round(pureAlcoholG(vd)); const drinks=(dd.drinks||[]).length; const water=dd.water||0; const dl=alcLimitDay();
@@ -4661,7 +4674,6 @@ function renderSelfMode(){
     } else {
       inner.appendChild(selfActionBtn("⏳ 次の1杯まで20分あける",M.accent,()=>{ state.selfDelayUntil=Date.now()+20*60000; render(); }));
     }
-    inner.appendChild(selfActionBtn(`💧 水を1杯 飲んだ（+0.2L・今 ${water}L）`,M.accent,()=>addWaterGlass(vd)));
     // 減らしたい理由
     if(hasLifeVision()){ const v=getLifeVision(); const rc=div({style:{background:"#ffffff0d",border:"1px solid #ffffff14",borderRadius:"11px",padding:"10px 12px",marginBottom:"10px"}}); rc.appendChild(div({style:{fontSize:"10px",color:"#a89e8c",marginBottom:"4px"}},"💜 減らしたい理由")); (v.reasons.length?v.reasons:[v.vision]).filter(Boolean).slice(0,3).forEach(r=>rc.appendChild(div({style:{fontSize:"13px",color:"#f0e9dd",lineHeight:1.5}},`・${r}`))); inner.appendChild(rc); }
     else inner.appendChild(div({style:{fontSize:"12px",color:"#a89e8c",textAlign:"center",lineHeight:1.6,marginBottom:"10px"}},"ゆっくりいこう。水を挟むと翌朝がぐっと楽になる。"));
