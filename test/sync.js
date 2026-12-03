@@ -223,6 +223,29 @@ const EXE = findChromium();
     return `${n}|${seen}|${up.ok}|${getSyncCfg().rev === revBefore}|${back}|${getDaily(`${LY}-06-15`).water}|${state.logs.some(l => l.note === '去年のメモ')}`; }, LY);
   // 預け直すと前の分も残る・まだ消していない年も預けられる
   r.archAgain = await A.evaluate(async LY => { const x = await syncPutArchive(LY); const items = await syncListArchives(); return `${x.ok}|${items.length}|${items.filter(i => new RegExp('^y' + LY + '_\\d{14}$').test(i.name)).length}`; }, LY);
+  // ── v15.114：書き出した年をスマホの保存から外しても ConoHa には残る・開き直しても見える・ファイルから戻すと ConoHa に戻る ──
+  const Y2 = LY - 1, Y3 = LY - 2;
+  r.keep114 = await A.evaluate(async Y2 => {
+    setDaily(`${Y2}-03-03`, { water: 2.3 }); state.logs.push({ dateStr: `${Y2}-03-03`, hour: 10, score: 6, mental: 6, symptoms: [], note: '一昨年のメモ' }); saveStorage(); flushStorage();
+    const u1 = await syncUpload(false);
+    deleteArchivedYear(Y2); await new Promise(r => setTimeout(r, 2500));
+    const ls = localStorage.getItem(STORAGE_KEY).includes('一昨年のメモ'), mem = getDaily(`${Y2}-03-03`).water;
+    await syncMergeFromServer(); const up = await syncUpload(false);
+    return `${u1.ok}|${ls}|${mem}|${up.ok}|${getDaily(`${Y2}-03-03`).water}`; }, Y2);
+  r.keep114B = await B.evaluate(async Y2 => { await syncMergeFromServer(); return `${getDaily(`${Y2}-03-03`).water}|${state.logs.some(l => l.note === '一昨年のメモ')}`; }, Y2);
+  // 開き直しても（同期の前でも）端末の保管庫から見える。端末の保存には入っていない
+  // 同じ端末の別のページで開いて確かめ、すぐ閉じる（A を開き直すと起動時の同期が後のテストと重なるため）
+  await A.waitForTimeout(800);
+  const A2 = await A.context().newPage(); await A2.goto('file://' + path.join(ROOT, 'health.html')); await A2.waitForTimeout(1200);
+  r.keep114R = await A2.evaluate(Y2 => `${getDaily(`${Y2}-03-03`).water}|${state.logs.some(l => l.note === '一昨年のメモ')}|${(localStorage.getItem(STORAGE_KEY) || '').includes('一昨年のメモ')}`, Y2);
+  await A2.close();
+  // ConoHa から消えてしまった年：書き出したファイルを読み込むと、端末の保存には入れずに ConoHa に戻る
+  r.keep114F = await B.evaluate(async Y3 => {
+    mergeArchive({ kind: 'archive', year: Y3, logs: [{ dateStr: `${Y3}-08-08`, hour: 9, score: 5, mental: 5, symptoms: [], note: '三年前のメモ' }], dailies: [{ dateStr: `${Y3}-08-08`, water: 0.9 }], todos: {}, weather: {}, modeLog: [], selfModeLog: [] });
+    await new Promise(r => setTimeout(r, 300));
+    const ls = (localStorage.getItem(STORAGE_KEY) || '').includes('三年前のメモ'); await syncMergeFromServer(); const up = await syncUpload(false);
+    return `${getArchYears().includes(String(Y3))}|${ls}|${up.ok}`; }, Y3);
+  r.keep114FA = await A.evaluate(async Y3 => { await syncMergeFromServer(); return `${getDaily(`${Y3}-08-08`).water}|${(localStorage.getItem(STORAGE_KEY) || '').includes('三年前のメモ')}`; }, Y3);
   // 過去の版を 👁 見る
   r.revView = await A.evaluate(async () => { state.tab = '設定'; state.syncHistOpen = false; render(); document.querySelector('[data-syncbtn="hist"]').click();
     for (let i = 0; i < 50 && !(state.syncHist && state.syncHist.items); i++) await new Promise(r => setTimeout(r, 100));
@@ -331,8 +354,8 @@ const EXE = findChromium();
     && r.m8 === 'スマホ9時,PC20時 スマホ9時,PC20時'
     && r.f1open === 'food|卵/納豆|卵/納豆' && r.f1 === '卵:1:breakfast,納豆:1:lunch|卵/納豆 卵:1:breakfast,納豆:1:lunch|卵/納豆'
     && r.f2 === '卵:2:breakfast,納豆:1:dinner|卵/納豆 卵:2:breakfast,納豆:1:dinner|卵/納豆' && r.f3 === '納豆:1.5:dinner|納豆 納豆:1.5:dinner|納豆' && r.f4 === 'true|true|true' && r.f5 === 'りんご:1:snack,納豆:1.5:dinner|りんご/納豆 りんご:1:snack,納豆:1.5:dinner|りんご/納豆' && r.noConflict && /^true:\d+$/.test(r.force) && /^\d+->\d+:false$/.test(r.auto) && /:1:true$/.test(r.hist) && r.histB === '1|納豆'
-    && r.arch === 'ok:false' && r.archFile && /^1\|ConoHa \d{4}年の記録\|\d{4}-06-15\|1\.7\|true\|false\|true\|false\|1\.7\|true$/.test(r.archView)
-    && /^true\|2\|1$/.test(r.archAgain) && r.revView === 'true|0'
+    && r.arch === 'ok:true' && r.archFile && /^1\|ConoHa \d{4}年の記録\|\d{4}-06-15\|1\.7\|true\|false\|true\|true\|1\.7\|true$/.test(r.archView)
+    && /^true\|2\|1$/.test(r.archAgain) && r.keep114 === 'true|false|2.3|true|2.3' && r.keep114B === '2.3|true' && r.keep114R === '2.3|true|false' && r.keep114F === 'true|false|true' && r.keep114FA === '0.9|false' && r.revView === 'true|0'
     && /^200\|\d+\|true\|true\|true\|true$/.test(r.keep)
     && r.ro === '200,200,200,200,200,403,403' && r.roNoWrite && r.roEncrypted
     && r.propAuth === '403,403,401' && r.propHt && r.propShow === '2|true|true' && r.propOk === 'true|true|true|true|true' && r.propB === 'true|true'

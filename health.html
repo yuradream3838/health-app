@@ -133,8 +133,8 @@ function checkStorageAndAlert(){
 // 書き出したファイルを「📂 データを読込」で選ぶと、その年の分を今のデータに足して戻す（置き換えない＝mergeArchive）。
 const yearOfMs=ms=>new Date(ms).getFullYear();
 function getArchiveYears(){
-  const thisYear=new Date().getFullYear(), years=new Set();
-  const add=y=>{ if(y&&y<thisYear) years.add(y); };
+  const thisYear=new Date().getFullYear(), years=new Set(), done=getArchYears();
+  const add=y=>{ if(y&&y<thisYear&&!done.includes(String(y))) years.add(y); };
   state.logs.forEach(l=>add(parseInt(l.dateStr.slice(0,4))));
   state.dailies.forEach(d=>add(parseInt(d.dateStr.slice(0,4))));
   Object.keys(state.todos||{}).forEach(k=>add(parseInt(k.slice(0,4))));
@@ -159,60 +159,78 @@ function exportArchiveYear(year){
     syncPutArchive(year,data).then(r=>{ if(state.archiveSaved&&state.archiveSaved.year===year){ state.archiveSaved.cloud=r.ok?"ok":`err:${r.msg}`; render(); } }); }
   render();
 }
-// 🗄 アプリから消した（書き出した）年の一覧（v15.113）：日記から「その年を見る」を出すため。端末ごと（_archivedyears）＋ConoHa に預けた年
-function getArchivedYears(){ let a=[]; try{ a=JSON.parse(localStorage.getItem(STORAGE_KEY+"_archivedyears")||"[]"); }catch(_){}
-  const cl=(state.archCloudYears||[]); return [...new Set([...(Array.isArray(a)?a:[]),...cl].map(String).filter(y=>/^\d{4}$/.test(y)))].sort(); }
-function rememberArchivedYear(y){ y=String(y||""); if(!/^\d{4}$/.test(y)) return; let a=[]; try{ a=JSON.parse(localStorage.getItem(STORAGE_KEY+"_archivedyears")||"[]"); }catch(_){}
-  if(!Array.isArray(a)) a=[]; if(a.includes(y)) return; a.push(y); try{ localStorage.setItem(STORAGE_KEY+"_archivedyears",JSON.stringify(a)); }catch(_){} }
-// ConoHa に預けた年の一覧を1回だけ取ってくる（日記を開いたとき）
-let _archCloudAsked=false;
-async function refreshArchCloudYears(){ if(_archCloudAsked||!syncReady()||state.viewingBackup) return; _archCloudAsked=true;
-  try{ const items=await syncListArchives(); state.archCloudNames=items.map(x=>String(x.name||"")); state.archCloudYears=[...new Set(state.archCloudNames.map(n=>(n.match(/^y(\d{4})/)||[])[1]).filter(Boolean))]; render(); }catch(_){ _archCloudAsked=false; } }
-// その年を開く：ConoHa に預けてあればそこから、無ければ書き出したファイルを選んでもらう
-async function openArchivedYear(y){
-  y=String(y);
-  if(syncReady()){
-    try{ const names=(state.archCloudNames&&state.archCloudNames.length)?state.archCloudNames:(await syncListArchives()).map(x=>String(x.name||""));
-      const nm=names.find(n=>n===`y${y}`)||names.filter(n=>n.startsWith(`y${y}`)).sort().pop();
-      if(nm){ await syncViewRemote("archive",nm,`${y}年の記録（ConoHa）`); return; } }catch(_){}
-  }
-  showToast(`health_archive_${y}.json を選んでください`,"#818cf8");
-  const inp=document.createElement('input'); inp.type='file'; inp.accept='.json,application/json'; inp.style.display='none';
-  inp.addEventListener('change',e=>{ viewBackupFile(e); inp.remove(); }); document.body.appendChild(inp); inp.click();
+// ── 🗄 ConoHa に置く年（v15.114）────────────────────────────────
+// 書き出した年は、スマホの保存（localStorage）からは外すが、データそのものは消さない：
+//  ・メモリの state にはそのまま持つ → いつもの画面・分析でふつうに見える（参照する場所だけが変わる）
+//  ・端末の大きい保管庫（IndexedDB "health_v2_arch"）に控える → 次に開いたとき読み戻す（archCacheLoad）
+//  ・☁️同期の中身（buildBackupPayload）には入る → ConoHa には全部の年が残る。混ぜるときこの年は「消した」で消さない（syncMerge）
+// 対象＝体調記録（logs）・日次記録（dailies）・ルーティンの実施（todos）・モードの記録（modeLog）。天気・ケアモードの記録は小さいので端末に残す
+function getArchYears(){ if(!Array.isArray(state.archYears)){ let a=[], lg=[]; try{ a=JSON.parse(localStorage.getItem(STORAGE_KEY+"_archyears")||"[]"); }catch(_){} try{ lg=JSON.parse(localStorage.getItem(STORAGE_KEY+"_archivedyears")||"[]"); }catch(_){}
+    state.archYears=[...new Set([...(Array.isArray(a)?a:[]),...(Array.isArray(lg)?lg:[])].map(String).filter(y=>/^\d{4}$/.test(y)))].sort(); }
+  return state.archYears; }
+function addArchYear(y){ y=String(y||""); if(!/^\d{4}$/.test(y)) return; const ys=getArchYears(); if(ys.includes(y)) return; ys.push(y); ys.sort(); safeSet(STORAGE_KEY+"_archyears",JSON.stringify(ys)); }
+function isArchDs(ds){ const ys=getArchYears(); return ys.length>0&&!!ds&&ys.includes(String(ds).slice(0,4)); }
+function archModeYear(x){ return (x&&x.start!=null)?String(new Date(x.start).getFullYear()):""; }
+// 端末（localStorage）に書く分：ConoHa に置く年を除く
+function localLogsDailies(){ if(!getArchYears().length) return {logs:state.logs,dailies:state.dailies}; archCacheSoon();
+  return {logs:state.logs.filter(l=>!isArchDs(l.dateStr)),dailies:state.dailies.filter(d=>!isArchDs(d.dateStr))}; }
+function todosForSave(t){ t=t||state.todos||{}; if(!getArchYears().length) return t; archCacheSoon(); const o={}; Object.keys(t).forEach(k=>{ if(!isArchDs(k)) o[k]=t[k]; }); return o; }
+function modeLogForSave(){ const ml=getModeLog(), ys=getArchYears(); if(!ys.length) return ml; archCacheSoon(); return ml.filter(x=>!ys.includes(archModeYear(x))); }
+// 端末の大きい保管庫（IndexedDB）
+function archDb(){ return new Promise((res,rej)=>{ try{ const r=indexedDB.open("health_v2_arch",1); r.onupgradeneeded=()=>{ try{ r.result.createObjectStore("kv"); }catch(_){} }; r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }catch(e){ rej(e); } }); }
+async function archCacheRead(){ const db=await archDb(); try{ return await new Promise((res,rej)=>{ const q=db.transaction("kv","readonly").objectStore("kv").get("arch"); q.onsuccess=()=>res(q.result||null); q.onerror=()=>rej(q.error); }); } finally{ db.close(); } }
+// 今メモリにある分を、保管庫の分に足して書く（足すだけ。読み戻す前でも保管庫の分は消えない）
+async function archCacheWrite(){
+  const ys=getArchYears(); if(!ys.length||state.viewingBackup) return;
+  const cur={logs:state.logs.filter(l=>isArchDs(l.dateStr)),dailies:state.dailies.filter(d=>isArchDs(d.dateStr)),todos:{},modeLog:getModeLog().filter(x=>ys.includes(archModeYear(x)))};
+  Object.keys(state.todos||{}).forEach(k=>{ if(isArchDs(k)) cur.todos[k]=state.todos[k]; });
+  let old=null; try{ old=await archCacheRead(); }catch(_){}
+  const by=(a,f)=>{ const m=new Map(); (a||[]).forEach(x=>{ if(x) m.set(f(x),x); }); return m; };
+  const L=by(old&&old.logs,l=>l.dateStr+"|"+l.hour); cur.logs.forEach(l=>L.set(l.dateStr+"|"+l.hour,l));
+  const D=by(old&&old.dailies,d=>d.dateStr); cur.dailies.forEach(d=>D.set(d.dateStr,d));
+  const M=by(old&&old.modeLog,x=>x.start+"|"+x.key); cur.modeLog.forEach(x=>M.set(x.start+"|"+x.key,x));
+  const data={years:ys,savedAt:Date.now(),logs:[...L.values()],dailies:[...D.values()],todos:{...((old&&old.todos)||{}),...cur.todos},modeLog:[...M.values()]};
+  const db=await archDb(); try{ await new Promise((res,rej)=>{ const tx=db.transaction("kv","readwrite"); tx.objectStore("kv").put(data,"arch"); tx.oncomplete=res; tx.onerror=()=>rej(tx.error); }); } finally{ db.close(); }
 }
-// 日記の上に出す「🗄 書き出した年」の行
-function archivedYearsRow(){
-  if(state.viewingBackup) return null; refreshArchCloudYears();
-  const ys=getArchivedYears(); if(!ys.length) return null;
-  const row=div({style:{display:"flex",alignItems:"center",gap:"6px",flexWrap:"wrap",maxWidth:"600px",margin:"8px auto 0",padding:"0 16px",boxSizing:"border-box"}}); row.setAttribute('data-archyears','1');
-  row.appendChild(span({style:{fontSize:"11px",color:"#64748b"}},"🗄 書き出した年の記録："));
-  ys.forEach(y=>{ const b=btn({style:{padding:"3px 10px",borderRadius:"999px",border:"1px solid #818cf8",background:"#818cf814",color:"#a5b4fc",fontSize:"11px",cursor:"pointer",fontFamily:"inherit"}},`${y}年を見る`);
-    b.setAttribute('data-archopen',y); b.addEventListener('click',()=>openArchivedYear(y)); row.appendChild(b); });
-  return row;
+let _archCacheTimer=null;
+function archCacheSoon(){ if(!getArchYears().length) return; if(_archCacheTimer) clearTimeout(_archCacheTimer); _archCacheTimer=setTimeout(()=>{ _archCacheTimer=null; archCacheWrite().catch(()=>{}); },1500); }
+// 保管庫の分を、まだメモリに無いものだけ足す（ConoHa から来た新しい分は上書きしない）
+function archInject(v){ if(!v) return 0; let n=0;
+  const hl=new Set(state.logs.map(l=>l.dateStr+"|"+l.hour)); (v.logs||[]).forEach(l=>{ if(l&&isArchDs(l.dateStr)&&!hl.has(l.dateStr+"|"+l.hour)){ state.logs.push(l); n++; } });
+  const hd=new Set(state.dailies.map(d=>d.dateStr)); (v.dailies||[]).forEach(d=>{ if(d&&isArchDs(d.dateStr)&&!hd.has(d.dateStr)){ state.dailies.push(d); n++; } });
+  Object.keys(v.todos||{}).forEach(k=>{ if(isArchDs(k)&&!state.todos[k]){ state.todos[k]=v.todos[k]; n++; } });
+  const ml=getModeLog(), hm=new Set(ml.map(x=>x.start+"|"+x.key)); let mAdd=0; (v.modeLog||[]).forEach(x=>{ if(x&&!hm.has(x.start+"|"+x.key)&&getArchYears().includes(archModeYear(x))){ ml.push(x); mAdd++; } });
+  if(mAdd){ ml.sort((a,b)=>a.start-b.start); n+=mAdd; }
+  return n; }
+// 起動したら読み戻す（同期の「変更」にはしない＝ConoHa の新しい分を上書きしない）
+async function archCacheLoad(){
+  if(!getArchYears().length) return;
+  let v=null; try{ v=await archCacheRead(); }catch(_){ return; }
+  if(!v||state.viewingBackup) return;
+  try{ if(typeof syncStampNow==='function') syncStampNow(); }catch(_){}
+  const n=archInject(v);
+  if(n){ try{ if(_syncPrevUnits) _syncPrevUnits=syncUnits(buildBackupPayload()); }catch(_){} render(); }
 }
 // ② 保存できたのを確かめてから消す
 function deleteArchivedYear(year){
+  // v15.114：データは消さない。スマホの保存（localStorage）から外し、端末の保管庫と ConoHa に置く。いつもの画面でそのまま見られる
   const y=String(year);
-  state.logs=state.logs.filter(l=>!l.dateStr.startsWith(y));
-  state.dailies=state.dailies.filter(d=>!d.dateStr.startsWith(y));
-  Object.keys(state.todos).forEach(k=>{ if(k.startsWith(y)) delete state.todos[k]; }); safeSet(STORAGE_KEY+"_todo",JSON.stringify(state.todos));
-  try{ const w=JSON.parse(localStorage.getItem(STORAGE_KEY+"_weather")||"{}"); Object.keys(w).forEach(k=>{ if(k.startsWith(y)) delete w[k]; }); safeSet(STORAGE_KEY+"_weather",JSON.stringify(w)); }catch(_){}
-  state.modeLog=getModeLog().filter(x=>!(x.end!=null&&yearOfMs(x.start)===year)); saveModeLog();
-  state.selfModeLog=getSelfModeLog().filter(x=>!(x.t&&String(x.t).startsWith(y))); saveSelfModeLog();
-  saveStorage(); flushStorage();
-  rememberArchivedYear(y);
+  addArchYear(y);
+  archCacheWrite().catch(()=>{});
+  saveStorage(); flushStorage(); safeSet(STORAGE_KEY+"_todo",JSON.stringify(todosForSave())); saveModeLog();
   state.archiveSaved=null; state.storageExportYear=null; state.storageAlert=false;
-  showToast(`🗑 ${year}年の記録をアプリから消しました（書き出したファイルから戻せます）`,"#22c55e"); render();
+  showToast(`🗄 ${year}年の記録をスマホの保存から外しました（ConoHa と端末の保管庫に置き、いつも通り見られます）`,"#22c55e"); render();
 }
 // 書き出したファイル（kind:"archive"）を読み込む：その年の分を今のデータに足す。同じ日・同じ時間がすでにあれば今のデータを残す
 function isArchiveFile(p){ return !!p && (p.kind==="archive" || (p.year!=null && !p.version)); }
 function mergeArchive(p){
   const n={logs:0,dailies:0,todos:0,modes:0};
+  { const y=String(p&&p.year||""); if(/^\d{4}$/.test(y)&&+y<new Date().getFullYear()) addArchYear(y); }   // v15.114
   const haveLog=new Set(state.logs.map(l=>l.dateStr+"|"+l.hour));
   (p.logs||[]).forEach(l=>{ if(l&&l.dateStr&&!haveLog.has(l.dateStr+"|"+l.hour)){ state.logs.push(l); n.logs++; } });
   const haveDay=new Set(state.dailies.map(d=>d.dateStr));
   (p.dailies||[]).forEach(d=>{ if(d&&d.dateStr&&!haveDay.has(d.dateStr)){ state.dailies.push(d); n.dailies++; } });
-  Object.keys(p.todos||{}).forEach(k=>{ if(!state.todos[k]){ state.todos[k]=p.todos[k]; n.todos++; } }); safeSet(STORAGE_KEY+"_todo",JSON.stringify(state.todos));
+  Object.keys(p.todos||{}).forEach(k=>{ if(!state.todos[k]){ state.todos[k]=p.todos[k]; n.todos++; } }); safeSet(STORAGE_KEY+"_todo",JSON.stringify(todosForSave()));
   try{ const w=JSON.parse(localStorage.getItem(STORAGE_KEY+"_weather")||"{}"); Object.keys(p.weather||{}).forEach(k=>{ if(!w[k]) w[k]=p.weather[k]; }); safeSet(STORAGE_KEY+"_weather",JSON.stringify(w)); }catch(_){}
   const ml=getModeLog(), haveMode=new Set(ml.map(x=>x.start+"|"+x.key));
   (p.modeLog||[]).forEach(x=>{ if(x&&!haveMode.has(x.start+"|"+x.key)){ ml.push(x); n.modes++; } }); ml.sort((a,b)=>a.start-b.start); saveModeLog();
@@ -290,7 +308,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.113"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.114"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -365,7 +383,7 @@ function persistAll(){
   // スナップショット復元後に全フィールドを保存し直す
   saveStorage();
   SAVE_TARGETS.forEach(t=>{ const f=window[t[0]]; if(typeof f==='function'){ try{ f(); }catch(_){} } });
-  safeSet(STORAGE_KEY+"_todo",JSON.stringify(state.todos));
+  safeSet(STORAGE_KEY+"_todo",JSON.stringify(todosForSave()));
   try{ saveModeLog(); }catch(_){}   // モードの時間（SAVE_TARGETSには入れていないので個別に）
 }
 function saveGoals(){ safeSet(STORAGE_KEY+"_goals",JSON.stringify(state.goals)); }
@@ -1212,6 +1230,7 @@ function loadStorage(){
   // 途中で失敗してモードの記録を読めていなければ、ここで読む（読まずに保存を許すと上書きしてしまう）
   if(!_modeLogLoaded){ try{ const a=JSON.parse(localStorage.getItem(STORAGE_KEY+"_modelog")||"null"); if(Array.isArray(a)) state.modeLog=a; }catch(_){} _modeLogLoaded=true; }
   _storageLoaded=true;
+  setTimeout(()=>{ archCacheLoad().catch(()=>{}); },0);   // 🗄 ConoHa に置く年を端末の保管庫から読み戻す（v15.114）
 }
 
 // 旧「予定」タブ（v8.3）のデータを新モデルへ移行
@@ -1279,7 +1298,7 @@ function flushStorage(){
   if(_saveTimer){ clearTimeout(_saveTimer); _saveTimer=null; }
   if(!_savePending) return true;
   _savePending=false;
-  return safeSet(STORAGE_KEY,JSON.stringify({logs:state.logs,dailies:state.dailies}));
+  return safeSet(STORAGE_KEY,JSON.stringify(localLogsDailies()));   // ConoHa に置く年は端末に書かない（v15.114）
 }
 function saveStorage(){
   if(state && state.viewingBackup){ render(); return; } // 閲覧中は保存しない
@@ -2664,7 +2683,7 @@ function getModeLog(){ if(!Array.isArray(state.modeLog))state.modeLog=[]; return
 // 件数で切り捨てない（以前は最新3000件だけ残し、古い記録が黙って消えていた）。容量が足りなくなったら年ごとに書き出して消す
 // 読み込む前に保存すると、これまでのモードの記録を上書きして消してしまう（v15.34 で起きた）。読み込み前の保存は止める
 let _modeLogLoaded=false;
-function saveModeLog(){ if(!_modeLogLoaded){ console.warn("saveModeLog: 読み込み前の保存は行いません"); return; } safeSet(STORAGE_KEY+'_modelog',JSON.stringify(getModeLog())); }
+function saveModeLog(){ if(!_modeLogLoaded){ console.warn("saveModeLog: 読み込み前の保存は行いません"); return; } safeSet(STORAGE_KEY+'_modelog',JSON.stringify(modeLogForSave())); }
 function currentModeSession(){ const l=getModeLog(); for(let i=l.length-1;i>=0;i--){ if(!l[i].end) return l[i]; } return null; }
 function currentLifeModeKey(){ const s=currentModeSession(); return s?s.key:null; }
 // 基準日（モードの記録先）。就寝(bedTime)を記録するまでは前日扱い＝深夜でも基準日を変えない。
@@ -8004,7 +8023,7 @@ function migrateFoods(){
       migrated=true;
     }
   });
-  if(migrated){ safeSet(STORAGE_KEY,JSON.stringify({logs:state.logs,dailies:state.dailies})); }
+  if(migrated){ safeSet(STORAGE_KEY,JSON.stringify(localLogsDailies())); }
 }
 // 旧睡眠(sleepStart=就寝/sleepEnd=起床、同日)を新モデル(bedTime=当夜就寝/wakeTime=当朝起床)へ移行
 function migrateSleepModel(){
@@ -8021,7 +8040,7 @@ function migrateSleepModel(){
     }
     delete d.sleepStart; delete d.sleepEnd; migrated=true;
   });
-  if(migrated){ safeSet(STORAGE_KEY,JSON.stringify({logs:state.logs,dailies:state.dailies})); }
+  if(migrated){ safeSet(STORAGE_KEY,JSON.stringify(localLogsDailies())); }
 }
 
 // 繰り返し予定が指定日にマッチするか
@@ -9890,8 +9909,7 @@ function renderTrainingPanel(vd,ds,isToday){
   return wrap;
 }
 function renderDiaryHub(vd,ds,curH,isToday){
-  const _ar=archivedYearsRow();   // 🗄 書き出した年を見る（v15.113）
-  const _hub=renderSubHub(["生活記録","睡眠","トレーニング","体調記録","アルコール"],state.diarySubTab,t=>{
+  return renderSubHub(["生活記録","睡眠","トレーニング","体調記録","アルコール"],state.diarySubTab,t=>{
     state.diarySubTab=t;
     if(t==="体調記録"&&!state.viewingBackup&&state.viewDate===todayStr()&&state.weatherCity&&state.weather.length===0&&!state.weatherLoading){doFetchWeather(state.weatherCity);}
     else render();
@@ -9902,8 +9920,6 @@ function renderDiaryHub(vd,ds,curH,isToday){
     if(state.diarySubTab==="体調記録") return renderKondo(vd,ds,curH,isToday);
     if(state.diarySubTab==="アルコール") return renderAlcohol(vd,isToday);
   });
-  if(_ar){ const w=div({}); w.appendChild(_ar); w.appendChild(_hub); return w; }
-  return _hub;
 }
 
 // ── タスクハブ（TODO・目標・やること・買物）──
@@ -14664,14 +14680,14 @@ function setTodo(dateStr, id, data){
   if(!state.todos[dateStr]) state.todos[dateStr]={};
   state.todos[dateStr][id] = data;
   recordSave(todoSaveLabel(id),mdLabel(dateStr),"todo:"+dateStr+":"+id);
-  safeSet(STORAGE_KEY+"_todo", JSON.stringify(state.todos));
+  safeSet(STORAGE_KEY+"_todo", JSON.stringify(todosForSave()));
   render();
 }
 function toggleExclude(dateStr, id){
   if(!state.todos[dateStr]) state.todos[dateStr]={};
   const cur=state.todos[dateStr][id]||{};
   state.todos[dateStr][id]={...cur, excluded:!cur.excluded};
-  safeSet(STORAGE_KEY+"_todo", JSON.stringify(state.todos));
+  safeSet(STORAGE_KEY+"_todo", JSON.stringify(todosForSave()));
   syncRoutineExcludeToPatterns(dateStr,id);   // 連動するパターン予定の非表示も合わせる
   render();
 }
@@ -14867,7 +14883,7 @@ function dismissPastUnchecked(ct, vd){
       if(!rec.excluded){ if(!state.todos[ds])state.todos[ds]={}; state.todos[ds][ct.uid]={...rec,excluded:true,autoSkip:true}; skipped.push(ds); }
     }
   }
-  if(skipped.length){ safeSet(STORAGE_KEY+"_todo",JSON.stringify(state.todos)); }
+  if(skipped.length){ safeSet(STORAGE_KEY+"_todo",JSON.stringify(todosForSave())); }
   return skipped;
 }
 // 完了を取り消したとき：その完了でまとめて除外した過去回を元に戻す（自分で「除外」した回は触らない）
@@ -14878,7 +14894,7 @@ function restorePastSkipped(uid, skipped){
     const rec=(state.todos[ds]||{})[uid];
     if(rec&&rec.excluded&&rec.autoSkip){ const nx={...rec}; delete nx.excluded; delete nx.autoSkip; state.todos[ds][uid]=nx; n++; }
   });
-  if(n){ safeSet(STORAGE_KEY+"_todo",JSON.stringify(state.todos)); }
+  if(n){ safeSet(STORAGE_KEY+"_todo",JSON.stringify(todosForSave())); }
   return n;
 }
 // 「やった日から数え直す」が使える間隔かどうか。
@@ -19349,6 +19365,7 @@ function buildBackupPayload(){
     lockCfg:getLockCfg(),              // 🔒 体調ロックの設定
     nightGateCfg:getNightGateCfg(),    // 🌙 寝支度の時間のお知らせの設定
     recordStart:getRecordStart(),      // 📅 記録の開始日（v15.112・null＝決めていない）
+    archYears:getArchYears(),          // 🗄 ConoHa に置く年（v15.114）
     lockLog:getLockLog(),              // 🔒 体調ロックの記録
     foodCats:(Array.isArray(state.foodCats)&&state.foodCats.length)?{cats:state.foodCats,emoji:state.foodEmoji||{}}:null,
     anaChanges:state.anaChanges||[],
@@ -19473,12 +19490,15 @@ function syncDupSig(x){ if(!x||typeof x!=="object") return null;
   const o={}; ["id","name","label","tag","cat","hour","min","startNextDay","t","start"].forEach(f=>{ if(x[f]!=null) o[f]=x[f]; }); return JSON.stringify(o); }
 // 2つを混ぜる：ユニットごとに変えた時刻が新しいほう。時刻が同じ（どちらも記録なし）なら、片方にしかなければそれを残し、
 // 両方にあって違えば、新しく書き出したほうを残す。返す {p, stamps, fromL(この端末から採った数), fromS(サーバから採った数)}
+// 年ごとに ConoHa に置いている年の記録のユニットか（logs / dailies / todos / modeLog の日付から）
+function syncArchKey(k){ const a=k.split("|"); if(a.length<2||!["logs","dailies","todos","modeLog"].includes(a[0])) return false; return isArchDs(a[1]); }
 function syncMerge(L,Ls,S,Ss){
   const Lu=syncUnits(L), Su=syncUnits(S), out=new Map(), st={}; let fromL=0, fromS=0;
   const newerL=(L.exportedAt||"")>(S.exportedAt||"");
   new Set([...Lu.keys(),...Su.keys(),...Object.keys(Ls||{}),...Object.keys(Ss||{})]).forEach(k=>{
     const tl=(Ls&&Ls[k])||0, ts=(Ss&&Ss[k])||0, lv=Lu.get(k), sv=Su.get(k);
-    const takeL = tl>ts ? true : ts>tl ? false : (lv===sv||lv===undefined) ? false : sv===undefined ? true : newerL;
+    let takeL = tl>ts ? true : ts>tl ? false : (lv===sv||lv===undefined) ? false : sv===undefined ? true : newerL;
+    if((lv===undefined)!==(sv===undefined) && syncArchKey(k)) takeL = lv!==undefined;   // 🗄 ConoHa に置く年は消さない（v15.114）
     const v=takeL?lv:sv; if(v!==undefined) out.set(k,v);
     if(lv!==sv){ if(takeL) fromL++; else fromS++; }
     const m=Math.max(tl,ts); if(m) st[k]=m;
@@ -20075,7 +20095,8 @@ function backupSummary(p){
 function applyBackupPayload(p){
   state.logs=p.logs;
   state.dailies=p.dailies;
-  if(p.todos){state.todos=p.todos;safeSet(STORAGE_KEY+"_todo",JSON.stringify(p.todos));}
+  if(Array.isArray(p.archYears)) p.archYears.forEach(addArchYear);   // ConoHa に置く年（v15.114・どの端末でも外さない）
+  if(p.todos){state.todos=p.todos;safeSet(STORAGE_KEY+"_todo",JSON.stringify(todosForSave(p.todos)));}
   if(p.todoOrder){safeSet(STORAGE_KEY+"_todo_order",JSON.stringify(p.todoOrder));}
   if(p.shiftColors&&typeof p.shiftColors==="object"){safeSet(STORAGE_KEY+"_shiftcolors",JSON.stringify(p.shiftColors)); Object.keys(p.shiftColors).forEach(k=>{ if(SHIFT_TYPES[k]&&p.shiftColors[k])SHIFT_TYPES[k].color=p.shiftColors[k]; });}
   if(p.ejacColor){safeSet(STORAGE_KEY+"_ejaccolor",p.ejacColor);}
@@ -20181,7 +20202,6 @@ function viewBackupPayload(p,name){
     state.selfModeLog=[...getSelfModeLog(),...(p.selfModeLog||[])];
     let w={}; try{ w=JSON.parse(localStorage.getItem(STORAGE_KEY+"_weather")||"{}"); }catch(_){}
     state._viewWeather={...w,...(p.weather||{})};
-    rememberArchivedYear(y);
     state.viewingBackup=name||`${y}年の記録`;
     state.viewingBackupInfo=`${y}年（書き出した記録）を今のデータに重ねて表示中`;
     const lastDay=(p.dailies||[]).map(d=>d.dateStr).filter(Boolean).sort().pop()||(p.logs||[]).map(l=>l.dateStr).filter(Boolean).sort().pop();
