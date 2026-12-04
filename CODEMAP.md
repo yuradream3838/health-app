@@ -125,7 +125,7 @@ CODEMAP-INDEX.md の `##` 見出しと同じ区切り。大まかな行の位置
 | データ | 形 | 主に触る関数 |
 |---|---|---|
 | `state.dailies` | `[{dateStr:"YYYY-MM-DD", …項目}]`。日ごとに1つ。項目は `drinks[]`・`foods`/`foodLog`・`water`・`bedTime`・`wakeTime`・`naps[]`・`awakenings[]`・`actuals[]`（実績）・`actualNotes`・`planDone`・`meds[]`・`routineOverrides`・`windDownAt`・`sleepQuality`・`sleepNote`・`dream`・`planShift`・`workStart`/`workEnd`・`cravings`・`investments`・`workouts`・`cardio`・`stretch`・`patternOv` など | `getDaily` / `setDaily` |
-| `state.logs` | `[{dateStr, hour, score, mental, symptoms, note, pressure, pressureDiff, pulse?}]`。日・時ごとの体調 | `getLog` / `setLog`、`renderScoreModal` |
+| `state.logs` | `[{dateStr, hour, score, mental, symptoms, note, pressure, pressureDiff, pulse?, temp?}]`。日・時ごとの体調（temp＝体温℃・v15.117） | `getLog` / `setLog`、`renderScoreModal` |
 | `state.todos` | `{ "YYYY-MM-DD": { 項目id: {checked, time, startTime?, endTime?, sessions?[]} } }`。ルーティンの実施記録（キー `_todo`） | `setTodo`・`toggleTodoQuick`・`isTodoDone` |
 | ルーティンの項目 | `getTodoItems()`（既定は `TODO_ITEMS`・`type:"check"/"timer"`・`mode`）、まとめは `state.routines` | `saveTodoItems` / `saveRoutines` |
 | `state.customTodos` | 定期ルーティン（N日・N週ごと等）。計測は `ct*` 関数。`showModes`（表示するモード・v15.108）で出すモード画面を選ぶ（`ctInMode`） | `saveCustomTodos` |
