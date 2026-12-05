@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.117"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.118"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -9315,7 +9315,20 @@ function stopCardio(vd,uid){ setCardio(vd, cardioOn(vd).map(w=>{ if(w.uid!==uid|
 //  その夜の記録は、その夜の日（sleepNightDay）の daily.nightGate={shownAt,startedAt?,snoozes:[ISO],until?,exception?:{reason,t}}（同期の対象）。
 //  アプリを閉じていたときは、次に開いたとき・画面に戻ったときに出る（30秒ごとにも確かめる）。設定は state.nightGateCfg（_nightgatecfg）
 // ═══════════════════════════════════════════════════
-const NIGHT_GATE_DEFAULT={on:true,snooze:15,max:2};
+const NIGHT_GATE_DEFAULT={on:true,snooze:15,max:2,items:[]};   // items＝ポップアップに出すルーティン（v15.118）[{t:"item",id}|{t:"ct",uid}]
+// ポップアップに出すルーティン（その夜の分）：毎日のルーティンはいつも、定期ルーティンはその夜に該当する（繰り越し含む）ときだけ
+function nightGateItems(night){
+  const out=[], its=getTodoItems(), td=state.todos[night]||{};
+  (getNightGateCfg().items||[]).forEach(x=>{
+    if(x&&x.t==="item"){ const it=its.find(i=>String(i.id)===String(x.id)); if(!it) return; const t=td[it.id]||{}; if(t.excluded) return;
+      out.push({key:`item:${it.id}`,label:it.label,done:isTodoDone(night,it)}); }
+    else if(x&&x.t==="ct"){ const ct=(state.customTodos||[]).find(c=>String(c.uid)===String(x.uid)); if(!ct) return; const rec=td[ct.uid]||{};
+      let due=false; try{ due=customTodoDue(ct,night); }catch(_){} let occ=null; if(!due){ try{ occ=customTodoOccurrence(ct,night); }catch(_){} }
+      if(!due&&!(occ&&occ.overdue&&!occ.checked)) return; if(rec.excluded) return;
+      out.push({key:`ct:${ct.uid}`,label:rec.labelOverride||ct.label||"定期ルーティン",done:!!rec.checked,carry:!due}); }
+  });
+  return out;
+}
 function getNightGateCfg(){ if(!state.nightGateCfg||typeof state.nightGateCfg!=="object"){ try{ state.nightGateCfg=JSON.parse(localStorage.getItem(STORAGE_KEY+"_nightgatecfg")||"null"); }catch(_){} }
   state.nightGateCfg={...NIGHT_GATE_DEFAULT,...(state.nightGateCfg||{})}; return state.nightGateCfg; }
 function saveNightGateCfg(){ safeSet(STORAGE_KEY+"_nightgatecfg",JSON.stringify(getNightGateCfg())); }
@@ -9348,6 +9361,12 @@ function nightGateShow(due){
   m.appendChild(h("font-size:34px;text-align:center;margin-bottom:4px","🌙"));
   m.appendChild(h("font-size:18px;font-weight:800;color:#c4b5fd;text-align:center;margin-bottom:4px",`寝支度の時間です（${fmtHM(due.wind)}）`));
   m.appendChild(h("font-size:12px;color:#94a3b8;text-align:center;margin-bottom:14px;line-height:1.6",`就寝の目標は ${fmtHM(due.bed)}。ナイトルーティンを始めましょう。${used?`（延長 ${used}回目のあと）`:""}`));
+  { const its=nightGateItems(due.night); if(its.length){ const box=document.createElement('div'); box.setAttribute('data-nightgateitems','1');
+      box.style.cssText="background:#1e1b4b66;border:1px solid #a78bfa44;border-radius:10px;padding:9px 11px;margin-bottom:12px";
+      const doneN=its.filter(x=>x.done).length;
+      box.appendChild(h("font-size:11px;color:#c4b5fd;font-weight:700;margin-bottom:4px",`今夜のルーティン ${doneN}/${its.length}`));
+      its.forEach(x=>{ const r=h(`font-size:13px;line-height:1.8;color:${x.done?"#64748b":"#e2e8f0"};${x.done?"text-decoration:line-through;":""}`,`${x.done?"✅":"☐"} ${x.label}${x.carry?"（繰越）":""}`); r.setAttribute('data-nightgateitem',x.key); box.appendChild(r); });
+      m.appendChild(box); } }
   const bt=(t,bgc,col,fn,attr,dis)=>{ const b=document.createElement('button'); b.textContent=t; b.setAttribute('data-nightgate',attr); if(dis){ b.disabled=true; }
     b.style.cssText=`width:100%;padding:13px;margin-bottom:8px;border-radius:10px;border:1px solid ${col};background:${dis?"transparent":bgc};color:${dis?"#475569":(bgc==="transparent"?col:"#fff")};font-size:14px;font-weight:800;cursor:${dis?"default":"pointer"};font-family:inherit;opacity:${dis?0.6:1}`;
     if(!dis) b.addEventListener('click',fn); return b; };
@@ -9376,6 +9395,23 @@ function renderNightGatePanel(){
     s2.addEventListener('change',e=>fn(+e.target.value)); r.appendChild(s2); return r; };
   card.appendChild(sel("延長1回の長さ",c.snooze,[[10,"10分"],[15,"15分"],[20,"20分"],[30,"30分"]],v=>set({snooze:v}),"snooze"));
   card.appendChild(sel("延長できる回数",c.max,[[0,"延長なし"],[1,"1回"],[2,"2回"],[3,"3回"]],v=>set({max:v}),"max"));
+  // 📋 ポップアップに出すルーティン（v15.118）
+  { const items=c.items||[], has=(t,id)=>items.some(x=>x.t===t&&String(t==="ct"?x.uid:x.id)===String(id));
+    const toggle=(t,id)=>{ const nx=has(t,id)?items.filter(x=>!(x.t===t&&String(t==="ct"?x.uid:x.id)===String(id))):[...items,t==="ct"?{t,uid:id}:{t,id}]; set({items:nx}); };
+    const open=!!state.nightGateItemsOpen;
+    const names=items.map(x=>{ if(x.t==="ct"){ const ct=(state.customTodos||[]).find(c=>String(c.uid)===String(x.uid)); return ct?ct.label:null; } const it=getTodoItems().find(i=>String(i.id)===String(x.id)); return it?it.label:null; }).filter(Boolean);
+    const hb=btn({style:{width:"100%",textAlign:"left",padding:"8px 10px",marginBottom:"8px",borderRadius:"8px",border:`1px solid ${open?"#a78bfa":"#334155"}`,background:open?"#a78bfa14":"#0f172a",color:names.length?"#cbd5e1":"#64748b",fontSize:"12px",cursor:"pointer",fontFamily:"inherit",lineHeight:1.5}},
+      `📋 ポップアップに出すルーティン：${names.length?names.join("・"):"なし"}　${open?"✓ 閉じる":"✏️"}`);
+    hb.setAttribute('data-nightgatecfg','items'); hb.addEventListener('click',()=>{ state.nightGateItemsOpen=!open; render(); }); card.appendChild(hb);
+    if(open){ const wrap=div({style:{marginBottom:"10px"}});
+      const chip=(t,id,label)=>{ const on=has(t,id); const b=btn({style:{padding:"5px 10px",borderRadius:"999px",border:`1px solid ${on?"#a78bfa":"#334155"}`,background:on?"#a78bfa26":"transparent",color:on?"#c4b5fd":"#94a3b8",fontSize:"11px",fontWeight:on?700:500,cursor:"pointer",fontFamily:"inherit"}},`${on?"✓ ":""}${label}`);
+        b.setAttribute('data-nightgatepick',`${t}:${id}`); b.addEventListener('click',()=>toggle(t,id)); return b; };
+      wrap.appendChild(div({style:{fontSize:"10px",color:"#64748b",margin:"0 0 4px"}},"📋 ルーティン（毎日）"));
+      { const r=div({style:{display:"flex",flexWrap:"wrap",gap:"5px",marginBottom:"8px"}}); getOrderedTodoItems().forEach(it=>r.appendChild(chip("item",it.id,it.label))); wrap.appendChild(r); }
+      if((state.customTodos||[]).length){ wrap.appendChild(div({style:{fontSize:"10px",color:"#64748b",margin:"0 0 4px"}},"🔁 定期ルーティン（その夜に該当する日だけ出る）"));
+        const r=div({style:{display:"flex",flexWrap:"wrap",gap:"5px",marginBottom:"6px"}}); (state.customTodos||[]).forEach(ct=>r.appendChild(chip("ct",ct.uid,ct.label||"(無題)"))); wrap.appendChild(r); }
+      wrap.appendChild(div({style:{fontSize:"10px",color:"#64748b",lineHeight:1.6}},"選んだ順にポップアップに出ます。済んだものは ✅ で表示されます。"));
+      card.appendChild(wrap); } }
   // 今夜
   { const night=sleepNightDay(), w=windTargetNightMin(night), b=bedTargetNightMin(night), g=nightGateRec(night);
     const st=g.startedAt?`✅ ${hhmm(new Date(g.startedAt).getHours(),new Date(g.startedAt).getMinutes())} に始めた`:g.exception?`今夜は例外（${g.exception.reason}）`:(windDownAt()?"✅ 寝支度を始めています":(g.until&&g.until>Date.now()?`⏰ 延長中（${hhmm(new Date(g.until).getHours(),new Date(g.until).getMinutes())}まで）`:""));
