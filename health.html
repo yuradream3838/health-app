@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.118"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.119"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -9316,16 +9316,43 @@ function stopCardio(vd,uid){ setCardio(vd, cardioOn(vd).map(w=>{ if(w.uid!==uid|
 //  アプリを閉じていたときは、次に開いたとき・画面に戻ったときに出る（30秒ごとにも確かめる）。設定は state.nightGateCfg（_nightgatecfg）
 // ═══════════════════════════════════════════════════
 const NIGHT_GATE_DEFAULT={on:true,snooze:15,max:2,items:[]};   // items＝ポップアップに出すルーティン（v15.118）[{t:"item",id}|{t:"ct",uid}]
+// ポップアップの一覧の1行をタップ：済み ⇄ まだ（v15.119）。ルーティンは睡眠前モードと同じ toggleTodoQuick、定期ルーティンは完了／取り消し（計測中なら止めて完了）
+function nightGateToggle(night,x){
+  if(x.it){ toggleTodoQuick(night,x.it); return; }
+  const ct=x.ct; if(!ct) return; const rec=(state.todos[night]||{})[ct.uid]||{};
+  if(rec.checked){ uncheckCustomTodo(ct,night); return; }
+  const st=ct.mode==='timer'?ctTimerState(rec):'idle';
+  if(st==='running'||st==='paused') stopCustomTodoTimer(night,ct);
+  else if(x.carry) completeCustomTodoCarry(ct,night);
+  else completeCustomTodo(ct,night);
+}
+// ポップアップの「今夜のルーティン」（タップでチェック。押すたびにこの部分だけ作り直す）
+function nightGateItemsBox(night){
+  const its=nightGateItems(night); if(!its.length) return null;
+  const box=document.createElement('div'); box.setAttribute('data-nightgateitems','1');
+  box.style.cssText="background:#1e1b4b66;border:1px solid #a78bfa44;border-radius:10px;padding:9px 11px;margin-bottom:12px";
+  const doneN=its.filter(x=>x.done).length;
+  const hd=document.createElement('div'); hd.style.cssText="font-size:11px;color:#c4b5fd;font-weight:700;margin-bottom:4px"; hd.textContent=`今夜のルーティン ${doneN}/${its.length}${doneN===its.length?"　🎉 全部済み":"（タップでチェック）"}`; box.appendChild(hd);
+  its.forEach(x=>{ const r=document.createElement('button'); r.setAttribute('data-nightgateitem',x.key);
+    r.style.cssText=`display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 4px;background:transparent;border:none;border-top:1px solid #ffffff10;cursor:pointer;font-family:inherit;font-size:14px;color:${x.done?"#64748b":"#e2e8f0"}`;
+    const ck=document.createElement('span'); ck.style.cssText=`width:22px;height:22px;flex-shrink:0;border-radius:6px;border:2px solid ${x.done?"#8b5cf6":"#64748b"};background:${x.done?"#8b5cf6":"transparent"};color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center`; ck.textContent=x.done?"✓":"";
+    const lb=document.createElement('span'); lb.style.cssText=`flex:1;${x.done?"text-decoration:line-through;":""}`; lb.textContent=`${x.label}${x.carry?"（繰越）":""}`;
+    r.appendChild(ck); r.appendChild(lb);
+    r.addEventListener('click',e=>{ e.stopPropagation(); try{ nightGateToggle(night,x); }catch(_){}
+      const nb=nightGateItemsBox(night); if(nb&&box.parentNode) box.parentNode.replaceChild(nb,box); });
+    box.appendChild(r); });
+  return box;
+}
 // ポップアップに出すルーティン（その夜の分）：毎日のルーティンはいつも、定期ルーティンはその夜に該当する（繰り越し含む）ときだけ
 function nightGateItems(night){
   const out=[], its=getTodoItems(), td=state.todos[night]||{};
   (getNightGateCfg().items||[]).forEach(x=>{
     if(x&&x.t==="item"){ const it=its.find(i=>String(i.id)===String(x.id)); if(!it) return; const t=td[it.id]||{}; if(t.excluded) return;
-      out.push({key:`item:${it.id}`,label:it.label,done:isTodoDone(night,it)}); }
+      out.push({key:`item:${it.id}`,label:it.label,done:isTodoDone(night,it),it}); }
     else if(x&&x.t==="ct"){ const ct=(state.customTodos||[]).find(c=>String(c.uid)===String(x.uid)); if(!ct) return; const rec=td[ct.uid]||{};
       let due=false; try{ due=customTodoDue(ct,night); }catch(_){} let occ=null; if(!due){ try{ occ=customTodoOccurrence(ct,night); }catch(_){} }
-      if(!due&&!(occ&&occ.overdue&&!occ.checked)) return; if(rec.excluded) return;
-      out.push({key:`ct:${ct.uid}`,label:rec.labelOverride||ct.label||"定期ルーティン",done:!!rec.checked,carry:!due}); }
+      if(!due&&!(occ&&occ.overdue&&!occ.checked)&&!rec.checked) return; if(rec.excluded) return;   // 繰り越しをこの夜に済ませた分も ✅ で残す
+      out.push({key:`ct:${ct.uid}`,label:rec.labelOverride||ct.label||"定期ルーティン",done:!!rec.checked,carry:!due,ct}); }
   });
   return out;
 }
@@ -9361,12 +9388,7 @@ function nightGateShow(due){
   m.appendChild(h("font-size:34px;text-align:center;margin-bottom:4px","🌙"));
   m.appendChild(h("font-size:18px;font-weight:800;color:#c4b5fd;text-align:center;margin-bottom:4px",`寝支度の時間です（${fmtHM(due.wind)}）`));
   m.appendChild(h("font-size:12px;color:#94a3b8;text-align:center;margin-bottom:14px;line-height:1.6",`就寝の目標は ${fmtHM(due.bed)}。ナイトルーティンを始めましょう。${used?`（延長 ${used}回目のあと）`:""}`));
-  { const its=nightGateItems(due.night); if(its.length){ const box=document.createElement('div'); box.setAttribute('data-nightgateitems','1');
-      box.style.cssText="background:#1e1b4b66;border:1px solid #a78bfa44;border-radius:10px;padding:9px 11px;margin-bottom:12px";
-      const doneN=its.filter(x=>x.done).length;
-      box.appendChild(h("font-size:11px;color:#c4b5fd;font-weight:700;margin-bottom:4px",`今夜のルーティン ${doneN}/${its.length}`));
-      its.forEach(x=>{ const r=h(`font-size:13px;line-height:1.8;color:${x.done?"#64748b":"#e2e8f0"};${x.done?"text-decoration:line-through;":""}`,`${x.done?"✅":"☐"} ${x.label}${x.carry?"（繰越）":""}`); r.setAttribute('data-nightgateitem',x.key); box.appendChild(r); });
-      m.appendChild(box); } }
+  { const box=nightGateItemsBox(due.night); if(box) m.appendChild(box); }   // 今夜のルーティン（タップでチェック・v15.119）
   const bt=(t,bgc,col,fn,attr,dis)=>{ const b=document.createElement('button'); b.textContent=t; b.setAttribute('data-nightgate',attr); if(dis){ b.disabled=true; }
     b.style.cssText=`width:100%;padding:13px;margin-bottom:8px;border-radius:10px;border:1px solid ${col};background:${dis?"transparent":bgc};color:${dis?"#475569":(bgc==="transparent"?col:"#fff")};font-size:14px;font-weight:800;cursor:${dis?"default":"pointer"};font-family:inherit;opacity:${dis?0.6:1}`;
     if(!dis) b.addEventListener('click',fn); return b; };
