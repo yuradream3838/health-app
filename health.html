@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.120"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.121"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -9328,26 +9328,27 @@ function nightGateToggle(night,x){
   else completeCustomTodo(ct,night);
 }
 // ポップアップの「今夜のルーティン」（タップでチェック。押すたびにこの部分だけ作り直す）
-function nightGateItemsBox(night){
-  const its=nightGateItems(night); if(!its.length) return null;
-  const box=document.createElement('div'); box.setAttribute('data-nightgateitems','1');
+function nightGateItemsBox(night,list,o){
+  o=o||{}; const pre=o.pre||"nightgate", ttl=o.title||"今夜のルーティン";
+  const its=nightGateItems(night,list); if(!its.length) return null;
+  const box=document.createElement('div'); box.setAttribute(`data-${pre}items`,'1');
   box.style.cssText="background:#1e1b4b66;border:1px solid #a78bfa44;border-radius:10px;padding:9px 11px;margin-bottom:12px";
   const doneN=its.filter(x=>x.done).length;
-  const hd=document.createElement('div'); hd.style.cssText="font-size:11px;color:#c4b5fd;font-weight:700;margin-bottom:4px"; hd.textContent=`今夜のルーティン ${doneN}/${its.length}${doneN===its.length?"　🎉 全部済み":"（タップでチェック）"}`; box.appendChild(hd);
-  its.forEach(x=>{ const r=document.createElement('button'); r.setAttribute('data-nightgateitem',x.key);
+  const hd=document.createElement('div'); hd.style.cssText="font-size:11px;color:#c4b5fd;font-weight:700;margin-bottom:4px"; hd.textContent=`${ttl} ${doneN}/${its.length}${doneN===its.length?"　🎉 全部済み":"（タップでチェック）"}`; box.appendChild(hd);
+  its.forEach(x=>{ const r=document.createElement('button'); r.setAttribute(`data-${pre}item`,x.key);
     r.style.cssText=`display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 4px;background:transparent;border:none;border-top:1px solid #ffffff10;cursor:pointer;font-family:inherit;font-size:14px;color:${x.done?"#64748b":"#e2e8f0"}`;
     const ck=document.createElement('span'); ck.style.cssText=`width:22px;height:22px;flex-shrink:0;border-radius:6px;border:2px solid ${x.done?"#8b5cf6":"#64748b"};background:${x.done?"#8b5cf6":"transparent"};color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center`; ck.textContent=x.done?"✓":"";
     const lb=document.createElement('span'); lb.style.cssText=`flex:1;${x.done?"text-decoration:line-through;":""}`; lb.textContent=`${x.label}${x.carry?"（繰越）":""}`;
     r.appendChild(ck); r.appendChild(lb);
     r.addEventListener('click',e=>{ e.stopPropagation(); try{ nightGateToggle(night,x); }catch(_){}
-      const nb=nightGateItemsBox(night); if(nb&&box.parentNode) box.parentNode.replaceChild(nb,box); });
+      const nb=nightGateItemsBox(night,list,o); if(nb&&box.parentNode) box.parentNode.replaceChild(nb,box); });
     box.appendChild(r); });
   return box;
 }
 // ポップアップに出すルーティン（その夜の分）：毎日のルーティンはいつも、定期ルーティンはその夜に該当する（繰り越し含む）ときだけ
-function nightGateItems(night){
+function nightGateItems(night,list){
   const out=[], its=getTodoItems(), td=state.todos[night]||{};
-  (getNightGateCfg().items||[]).forEach(x=>{
+  (list||getNightGateCfg().items||[]).forEach(x=>{
     if(x&&x.t==="item"){ const it=its.find(i=>String(i.id)===String(x.id)); if(!it) return; const t=td[it.id]||{}; if(t.excluded) return;
       out.push({key:`item:${it.id}`,label:it.label,done:isTodoDone(night,it),it}); }
     else if(x&&x.t==="ct"){ const ct=(state.customTodos||[]).find(c=>String(c.uid)===String(x.uid)); if(!ct) return; const rec=td[ct.uid]||{};
@@ -9456,7 +9457,7 @@ function windDownAtFor(ds){ return getDaily(ds).windDownAt||null; }
 // 設定（state.ctGateCfg・_ctgatecfg・バックアップと同期の対象）＝{items:{[uid]:{on,snooze,max,win}}}（延長1回の分・延長できる回数・出し続ける分）
 // その日の記録は daily.ctGate[uid]＝{shownAt, snoozes:[], until, exception:{reason,t}}（開始時刻の日＝その回の日に付ける）
 // ═══════════════════════════════════════════════════
-const CT_GATE_ITEM_DEFAULT={on:true,snooze:15,max:2,win:180};
+const CT_GATE_ITEM_DEFAULT={on:true,snooze:15,max:2,win:180,items:[]};   // items＝一緒に出すルーティン（v15.121）
 function getCtGateCfg(){ if(!state.ctGateCfg||typeof state.ctGateCfg!=="object"){ try{ state.ctGateCfg=JSON.parse(localStorage.getItem(STORAGE_KEY+"_ctgatecfg")||"null"); }catch(_){} }
   if(!state.ctGateCfg||typeof state.ctGateCfg!=="object") state.ctGateCfg={}; if(!state.ctGateCfg.items||typeof state.ctGateCfg.items!=="object") state.ctGateCfg.items={}; return state.ctGateCfg; }
 function saveCtGateCfg(){ safeSet(STORAGE_KEY+"_ctgatecfg",JSON.stringify(getCtGateCfg())); }
@@ -9502,6 +9503,7 @@ function ctGateShow(due){
   m.appendChild(h("font-size:34px;text-align:center;margin-bottom:4px","🔁"));
   m.appendChild(h("font-size:18px;font-weight:800;color:#67e8f9;text-align:center;margin-bottom:4px",due.label));
   m.appendChild(h("font-size:12px;color:#94a3b8;text-align:center;margin-bottom:14px;line-height:1.6",`${hhmm(sd.getHours(),sd.getMinutes())} からの定期ルーティンの時間です。${used?`（延長 ${used}回目のあと）`:""}`));
+  { const box=nightGateItemsBox(ds,c.items||[],{pre:"ctgate",title:"一緒にやるルーティン"}); if(box) m.appendChild(box); }   // v15.121：一緒に出すルーティン（タップでチェック）
   const close=()=>{ bg.remove(); };
   const bt=(t,bgc,col,fn,attr,dis)=>{ const b=document.createElement('button'); b.textContent=t; b.setAttribute('data-ctgate',attr); if(dis) b.disabled=true;
     b.style.cssText=`width:100%;padding:13px;margin-bottom:8px;border-radius:10px;border:1px solid ${col};background:${dis?"transparent":bgc};color:${dis?"#475569":(bgc==="transparent"?col:"#fff")};font-size:14px;font-weight:800;cursor:${dis?"default":"pointer"};font-family:inherit`;
@@ -9518,6 +9520,26 @@ function ctGateShow(due){
     setCtGateRec(ds,ct.uid,{exception:{reason:r,t:new Date().toISOString()}}); close(); showToast("今日は例外にしました（定期ルーティンはそのまま残ります）"); },"except"));
   m.appendChild(h("font-size:10px;color:#64748b;text-align:center;margin-top:4px;line-height:1.5","この画面は、どれかを選ぶまで閉じません。⚙設定の「🔁 定期ルーティンのお知らせ」で変えられます。"));
   bg.appendChild(m); document.body.appendChild(bg);
+}
+// 📋 お知らせに一緒に出すルーティンを選ぶ（ルーティン＋定期ルーティン）。items＝[{t:"item",id}|{t:"ct",uid}]、onSet(新しい items)、exclUid＝選べない定期ルーティン（自分自身）
+function gateItemsPicker(items,onSet,openKey,pre,exclUid){
+  items=items||[]; const w=div({});
+  const has=(t,id)=>items.some(x=>x.t===t&&String(t==="ct"?x.uid:x.id)===String(id));
+  const toggle=(t,id)=>onSet(has(t,id)?items.filter(x=>!(x.t===t&&String(t==="ct"?x.uid:x.id)===String(id))):[...items,t==="ct"?{t,uid:id}:{t,id}]);
+  const open=state.gateItemsOpen===openKey;
+  const names=items.map(x=>{ if(x.t==="ct"){ const ct=(state.customTodos||[]).find(c=>String(c.uid)===String(x.uid)); return ct?ct.label:null; } const it=getTodoItems().find(i=>String(i.id)===String(x.id)); return it?it.label:null; }).filter(Boolean);
+  const hb=btn({style:{width:"100%",textAlign:"left",padding:"6px 9px",marginTop:"6px",borderRadius:"7px",border:`1px solid ${open?"#22d3ee":"#334155"}`,background:open?"#22d3ee14":"#0f172a",color:names.length?"#cbd5e1":"#64748b",fontSize:"11px",cursor:"pointer",fontFamily:"inherit",lineHeight:1.5}},
+    `📋 一緒に出すルーティン：${names.length?names.join("・"):"なし"}　${open?"✓ 閉じる":"✏️"}`);
+  hb.setAttribute(`data-${pre}`,'items'); hb.addEventListener('click',()=>{ state.gateItemsOpen=open?null:openKey; render(); }); w.appendChild(hb);
+  if(open){ const chip=(t,id,label)=>{ const on=has(t,id); const b=btn({style:{padding:"4px 9px",borderRadius:"999px",border:`1px solid ${on?"#22d3ee":"#334155"}`,background:on?"#22d3ee26":"transparent",color:on?"#67e8f9":"#94a3b8",fontSize:"11px",fontWeight:on?700:500,cursor:"pointer",fontFamily:"inherit"}},`${on?"✓ ":""}${label}`);
+      b.setAttribute(`data-${pre}pick`,`${t}:${id}`); b.addEventListener('click',()=>toggle(t,id)); return b; };
+    w.appendChild(div({style:{fontSize:"10px",color:"#64748b",margin:"6px 0 4px"}},"📋 ルーティン（毎日）"));
+    { const r=div({style:{display:"flex",flexWrap:"wrap",gap:"5px",marginBottom:"6px"}}); getOrderedTodoItems().forEach(it=>r.appendChild(chip("item",it.id,it.label))); w.appendChild(r); }
+    const cts=(state.customTodos||[]).filter(c=>String(c.uid)!==String(exclUid));
+    if(cts.length){ w.appendChild(div({style:{fontSize:"10px",color:"#64748b",margin:"0 0 4px"}},"🔁 定期ルーティン（その日に該当するときだけ出る）"));
+      const r=div({style:{display:"flex",flexWrap:"wrap",gap:"5px",marginBottom:"4px"}}); cts.forEach(ct=>r.appendChild(chip("ct",ct.uid,ct.label||"(無題)"))); w.appendChild(r); }
+    w.appendChild(div({style:{fontSize:"10px",color:"#64748b",lineHeight:1.6}},"選んだ順にお知らせに出ます。お知らせの中でタップしてチェックできます。")); }
+  return w;
 }
 // ⚙設定のカード
 function renderCtGatePanel(){
@@ -9544,6 +9566,7 @@ function renderCtGatePanel(){
       r2.appendChild(span({},"延長できる回数")); r2.appendChild(sel(c.max,[[0,"延長なし"],[1,"1回"],[2,"2回"],[3,"3回"]],v=>setItem(ct.uid,{max:v}),`max:${ct.uid}`));
       r2.appendChild(span({},"出し続ける")); r2.appendChild(sel(c.win,[[30,"30分"],[60,"1時間"],[120,"2時間"],[180,"3時間"],[360,"6時間"]],v=>setItem(ct.uid,{win:v}),`win:${ct.uid}`));
       row.appendChild(r2);
+      row.appendChild(gateItemsPicker(c.items,v=>setItem(ct.uid,{items:v}),`ct:${ct.uid}`,`ctgateitems-${ct.uid}`,ct.uid));   // v15.121
       // 今日の様子
       { const g=ctGateRec(T,ct.uid); const t=g.exception?`今日は例外（${g.exception.reason}）`:(g.snoozes||[]).length?`今日は延長${g.snoozes.length}回`:g.shownAt?"今日はお知らせ済み":"";
         if(t) row.appendChild(div({style:{fontSize:"10px",color:"#64748b",marginTop:"4px"}},t)); } }
