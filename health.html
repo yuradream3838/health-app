@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.121"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.122"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -1672,6 +1672,12 @@ function followActiveDay(){
   if(!state._autoDay || state.viewDate===a) state._autoDay=a;
   return false;
 }
+// #root の外に出す全画面のお知らせの見回り（描画の最後。モードの全画面のときも・v15.122）
+function overlayChecks(){
+  try{ nightGateCheck(); }catch(_){}        // 🌙 寝支度の時間のお知らせ
+  try{ ctGateCheck(); }catch(_){}           // 🔁 定期ルーティンのお知らせ（v15.120）
+  try{ drinkWhyReflectCheck(); }catch(_){}  // 🍶 飲みモードのあとの振り返り（v15.122）
+}
 function render(){
   if(!_storageLoaded) return;
   try{ followActiveDay(); }catch(_){}
@@ -1739,7 +1745,7 @@ function render(){
   if(!window._autoTick) window._autoTick=setInterval(()=>{ const changed=autoModeTick(); nudgeNotifyTick(); try{alexaMaybeSyncPlan();}catch(_){} try{syncAutoTick(Date.now());}catch(_){} try{syncPeriodicCheck(Date.now());}catch(_){} if(changed) render(); },60000);
 
   // 🌙 睡眠前モード：起動中は全画面で専用画面に切り替える（他は描画しない）
-  if(state.sleepMode){ content.appendChild(renderSleepMode()); appendModeOverlayModals(content); tintSurfaces(content); return; }
+  if(state.sleepMode){ content.appendChild(renderSleepMode()); appendModeOverlayModals(content); tintSurfaces(content); overlayChecks(); return; }
   if(state.selfMode){ content.appendChild(renderSelfMode());
     // 飲みモードから「飲み物を追加」＝アルコールタブと同じモーダルをセルフモードの上に重ねる
     if(state.modal==="addDrink"){ const mo=renderAddDrinkModal(activeDay()); mo.style.zIndex="10000"; content.appendChild(mo); }
@@ -1748,8 +1754,8 @@ function render(){
     // 飲みモードから「食べたものを記録」＝食事モーダルを上に重ねる
     if(state.modal==="food"){ const mo=renderFoodModal(state.viewDate); mo.style.zIndex="10000"; content.appendChild(mo); }
     appendModeOverlayModals(content);
-    tintSurfaces(content); return; }
-  if(state.modeSwitcher){ content.appendChild(renderModeSwitcher()); tintSurfaces(content); return; }
+    tintSurfaces(content); overlayChecks(); return; }
+  if(state.modeSwitcher){ content.appendChild(renderModeSwitcher()); tintSurfaces(content); overlayChecks(); return; }
   if(state.lifeScreen){ content.appendChild(renderLifeScreen());
     // 食事モードから「食べたものを記録」＝食事モーダルをライフモード画面の上に重ねる
     if(state.modal==="food"){ const mo=renderFoodModal(todayStr()); mo.style.zIndex="10000"; content.appendChild(mo); }
@@ -1759,7 +1765,7 @@ function render(){
     if(state.modal==="modeTime"){ const mo=renderModeTimeModal(); mo.style.zIndex="10000"; content.appendChild(mo); }
     if(state.modal==="modeInsert"){ const mo=renderModeInsertModal(); mo.style.zIndex="10000"; content.appendChild(mo); }
     appendModeOverlayModals(content);
-    tintSurfaces(content); return; }
+    tintSurfaces(content); overlayChecks(); return; }
 
   const ds=todayStr(), vd=state.viewDate, curH=new Date().getHours();
   const isToday=vd===ds;
@@ -1822,8 +1828,7 @@ function render(){
   tintSurfaces(content);
 
   // 🌙 寝支度の時間のお知らせ（#root の外に出す）
-  try{ nightGateCheck(); }catch(_){}
-  try{ ctGateCheck(); }catch(_){}   // 🔁 定期ルーティンのお知らせ（v15.120）
+  overlayChecks();
   // サブタブを固定表示するため、ヘッダー高さをCSS変数に反映
   const hdrEl=document.getElementById('app-header');
   if(hdrEl){ document.documentElement.style.setProperty('--hdr-h', hdrEl.offsetHeight+'px'); }
@@ -3287,6 +3292,9 @@ function openLifeMode(key,opts){
   // 🔒 体調ロック：🍶飲み・🍻外飲モードに入る前に止めて考える（見るだけ・開き直しは止めない）
   if(!peek && LOCK_MODES.includes(key) && !(prev&&prev.key===key) && !(opts&&opts._lockOk) && lockActive()){
     const d=lifeModeDef(key)||{label:key,icon:""}; lockGate({kind:"mode",label:`${d.icon||""}${d.label}モードに入る`,proceed:()=>openLifeMode(key,{...(opts||{}),_lockOk:true})}); return; }
+  // 🍶 飲む理由（v15.122）：🍶飲み・🍻外飲モードに入るときに「求めるもの」と「ひとこと」を必ず書く（体調ロックの次）
+  if(!peek && LOCK_MODES.includes(key) && !(prev&&prev.key===key) && !(opts&&opts._whyOk)){
+    drinkWhyGate(key,()=>openLifeMode(key,{...(opts||{}),_lockOk:true,_whyOk:true})); return; }
   const resuming = !peek && !!(prev && prev.key===key);
   if(peek){ state.peekMode=key; }                       // 👁 見るだけ：モードは切り替えない
   else { state.peekMode=null; state.peekArm=false; switchLifeMode(key); }
@@ -13974,6 +13982,107 @@ function nextPlanCard(k){
     clr.addEventListener('click',()=>{ state[K.sk]=null; npSave(k); state[eKey]=false; render(); }); c.appendChild(clr); }
   return c;
 }
+// ═══ 🍶 飲む理由・求めるもの（v15.122）═══════════════════════
+// 🍶飲み・🍻外飲モードに入るときに、求めるもの（1つ以上）とひとこと（2文字以上）を書いてから入る。「やめておく」は踏みとどまった記録になる。
+// モードを終えたら「求めていたものは得られた？」を3択で聞く（答えない も選べる）。記録は daily.drinkWhy＝[{uid,t,mode,needs,text,action:'drink'|'stay',result?,resultAt?}]
+const DRINK_NEEDS=[{k:'relax',e:'😌',l:'リラックス'},{k:'stress',e:'😰',l:'ストレス発散'},{k:'lonely',e:'😔',l:'寂しさ・つながり'},{k:'reward',e:'🎁',l:'ご褒美'},
+  {k:'social',e:'🍻',l:'付き合い'},{k:'bored',e:'😑',l:'退屈'},{k:'anxious',e:'😟',l:'不安を紛らわす'},{k:'sleep',e:'😴',l:'眠るため'},{k:'happy',e:'🎉',l:'楽しい気分'},
+  {k:'taste',e:'🍶',l:'味を楽しむ'},{k:'habit',e:'🔁',l:'習慣・なんとなく'}];
+const DRINK_WHY_RESULTS=[['yes','😊 得られた','#22c55e'],['some','😐 少し','#eab308'],['no','😞 得られなかった','#f87171']];
+function drinkNeedLabel(k){ const n=DRINK_NEEDS.find(x=>x.k===k); return n?`${n.e} ${n.l}`:k; }
+function drinkWhyList(ds){ return getDaily(ds).drinkWhy||[]; }
+function addDrinkWhy(ds,rec){ setDaily(ds,{drinkWhy:[...drinkWhyList(ds),rec]}); }
+function setDrinkWhy(ds,uid,patch){ setDaily(ds,{drinkWhy:drinkWhyList(ds).map(x=>x.uid===uid?{...x,...patch}:x)}); }
+// 入る前の画面（#drinkwhy-gate）
+function drinkWhyGate(key,proceed){
+  const old=document.getElementById('drinkwhy-gate'); if(old) old.remove();
+  const vd=activeDay(), d=lifeModeDef(key)||{label:key,icon:"🍶"};
+  // さっき（6時間以内）書いたものがあれば下書きにする
+  const last=[...drinkWhyList(vd),...drinkWhyList(addDays(vd,-1))].filter(x=>x.action==='drink'&&Date.now()-Date.parse(x.t)<6*3600000).sort((a,b)=>Date.parse(b.t)-Date.parse(a.t))[0];
+  const sel=new Set(last?last.needs:[]); let text=last?last.text:"";
+  const bg=document.createElement('div'); bg.id='drinkwhy-gate';
+  bg.style.cssText="position:fixed;inset:0;z-index:10001;background:#000000cc;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box";
+  const m=document.createElement('div'); m.style.cssText="width:100%;max-width:420px;background:#0f172a;border:1px solid #f9731688;border-radius:14px;padding:16px;color:#e2e8f0;font-family:inherit;max-height:92vh;overflow-y:auto";
+  const h=(tag,css,t)=>{ const e=document.createElement(tag); e.style.cssText=css; if(t!=null) e.textContent=t; return e; };
+  m.appendChild(h('div',"font-size:16px;font-weight:800;color:#fb923c;margin-bottom:4px",`${d.icon||"🍶"} ${d.label}モードに入る前に`));
+  m.appendChild(h('div',"font-size:12px;color:#cbd5e1;margin-bottom:10px;line-height:1.6","いま、お酒に求めているものは？（いくつでも）"));
+  const chips=h('div',"display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px");
+  const go=h('button',"","");
+  const refresh=()=>{ const ok=sel.size>0&&text.trim().length>=2; go.disabled=!ok;
+    go.style.cssText=`width:100%;padding:12px;margin-bottom:8px;border-radius:10px;border:none;font-size:14px;font-weight:800;font-family:inherit;cursor:${ok?"pointer":"not-allowed"};background:${ok?"linear-gradient(135deg,#f97316,#ea580c)":"#334155"};color:${ok?"#fff":"#64748b"}`; };
+  DRINK_NEEDS.forEach(n=>{ const b=h('button',"",`${n.e} ${n.l}`); b.setAttribute('data-drinkneed',n.k);
+    const paint=()=>{ const on=sel.has(n.k); b.style.cssText=`padding:6px 11px;border-radius:999px;font-size:12px;font-family:inherit;cursor:pointer;border:1px solid ${on?"#fb923c":"#334155"};background:${on?"#f9731626":"transparent"};color:${on?"#fdba74":"#94a3b8"};font-weight:${on?700:500}`; };
+    paint(); b.addEventListener('click',()=>{ if(sel.has(n.k)) sel.delete(n.k); else sel.add(n.k); paint(); refresh(); }); chips.appendChild(b); });
+  m.appendChild(chips);
+  m.appendChild(h('div',"font-size:12px;color:#cbd5e1;margin-bottom:4px","本当に欲しいのは？（ひとこと・必須）"));
+  const ta=document.createElement('textarea'); ta.setAttribute('data-drinkwhytext','1'); ta.value=text; ta.placeholder="例：誰かと話したい／今日の自分をねぎらいたい";
+  ta.style.cssText="width:100%;box-sizing:border-box;min-height:52px;margin-bottom:6px;padding:8px 10px;background:#0b1220;border:1px solid #334155;border-radius:8px;color:#e2e8f0;font-size:13px;font-family:inherit;resize:vertical";
+  ta.addEventListener('input',e=>{ text=e.target.value; refresh(); }); m.appendChild(ta);
+  if(last) m.appendChild(h('div',"font-size:10px;color:#64748b;margin-bottom:8px",`さっき（${hhmm(new Date(last.t).getHours(),new Date(last.t).getMinutes())}）書いたものを入れてあります。変わっていれば直してください。`));
+  go.textContent=`${d.icon||"🍶"} 書いて${d.label}モードに入る`; go.setAttribute('data-drinkwhy','go');
+  go.addEventListener('click',()=>{ if(go.disabled) return; addDrinkWhy(vd,{uid:Date.now(),t:new Date().toISOString(),mode:key,needs:[...sel],text:text.trim(),action:'drink'}); bg.remove(); proceed(); });
+  refresh(); m.appendChild(go);
+  const stay=h('button',"width:100%;padding:11px;margin-bottom:8px;border-radius:10px;border:1px solid #22c55e;background:#22c55e18;color:#4ade80;font-size:13px;font-weight:800;font-family:inherit;cursor:pointer","🙅 やめておく（踏みとどまった）");
+  stay.setAttribute('data-drinkwhy','stay');
+  stay.addEventListener('click',()=>{ const needs=[...sel], um=needs.find(k=>URGE_MOODS.some(u=>u.k===k))||(needs.length?'other':null);
+    addDrinkWhy(vd,{uid:Date.now(),t:new Date().toISOString(),mode:key,needs,text:text.trim(),action:'stay'}); try{ logUrge(vd,um,'resisted'); }catch(_){}
+    bg.remove(); showToast("🙅 やめておきました。えらい！","#22c55e"); render(); });
+  m.appendChild(stay);
+  const cancel=h('button',"width:100%;padding:8px;border-radius:8px;border:1px solid #334155;background:transparent;color:#94a3b8;font-size:12px;font-family:inherit;cursor:pointer","閉じる（モードに入らない）");
+  cancel.setAttribute('data-drinkwhy','cancel'); cancel.addEventListener('click',()=>{ bg.remove(); render(); }); m.appendChild(cancel);
+  bg.appendChild(m); document.body.appendChild(bg);
+}
+// モードを終えたあとの振り返り（#drinkwhy-reflect）：飲みに入った記録で答えがまだのもの（24時間以内）を、いまが🍶/🍻モードでないときに1つ聞く
+function drinkWhyReflectDue(){
+  if(state.viewingBackup) return null; const k=currentLifeModeKey(); if(LOCK_MODES.includes(k)) return null;
+  const vd=activeDay(); let best=null;
+  [vd,addDays(vd,-1)].forEach(ds=>drinkWhyList(ds).forEach(x=>{ if(x.action!=='drink'||x.result) return; if(Date.now()-Date.parse(x.t)>24*3600000) return; if(!best||Date.parse(x.t)>Date.parse(best.x.t)) best={ds,x}; }));
+  return best;
+}
+function drinkWhyReflectCheck(){
+  if(!_storageLoaded) return;
+  const el=document.getElementById('drinkwhy-reflect'); let due=null; try{ due=drinkWhyReflectDue(); }catch(_){}
+  if(!due){ if(el) el.remove(); return; } if(el) return;
+  if(['night-gate','ct-gate','lock-gate','drinkwhy-gate'].some(id=>document.getElementById(id))) return;
+  const {ds,x}=due, d=lifeModeDef(x.mode)||{label:"飲み",icon:"🍶"};
+  const bg=document.createElement('div'); bg.id='drinkwhy-reflect';
+  bg.style.cssText="position:fixed;inset:0;z-index:10001;background:#000000aa;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box";
+  const m=document.createElement('div'); m.style.cssText="width:100%;max-width:400px;background:#0f172a;border:1px solid #fb923c66;border-radius:14px;padding:16px;color:#e2e8f0;font-family:inherit";
+  const h=(css,t)=>{ const e=document.createElement('div'); e.style.cssText=css; e.textContent=t; return e; };
+  m.appendChild(h("font-size:15px;font-weight:800;color:#fdba74;margin-bottom:6px",`${d.icon||"🍶"} ${d.label}モード、おつかれさま`));
+  m.appendChild(h("font-size:12px;color:#cbd5e1;line-height:1.7;margin-bottom:4px",`求めていたもの：${x.needs.map(drinkNeedLabel).join("・")}`));
+  if(x.text) m.appendChild(h("font-size:12px;color:#94a3b8;line-height:1.6;margin-bottom:10px",`「${x.text}」`));
+  m.appendChild(h("font-size:13px;font-weight:700;color:#e2e8f0;margin-bottom:8px","それは得られた？"));
+  const row=document.createElement('div'); row.style.cssText="display:flex;gap:6px;margin-bottom:8px";
+  DRINK_WHY_RESULTS.forEach(([k,l,c])=>{ const b=document.createElement('button'); b.textContent=l; b.setAttribute('data-drinkreflect',k);
+    b.style.cssText=`flex:1;padding:10px 0;border-radius:9px;border:1px solid ${c};background:${c}1f;color:${c};font-size:12px;font-weight:700;font-family:inherit;cursor:pointer`;
+    b.addEventListener('click',()=>{ setDrinkWhy(ds,x.uid,{result:k,resultAt:new Date().toISOString()}); bg.remove(); showToast("📝 記録しました","#fb923c"); render(); }); row.appendChild(b); });
+  m.appendChild(row);
+  const sk=document.createElement('button'); sk.textContent="答えない"; sk.setAttribute('data-drinkreflect','skip');
+  sk.style.cssText="width:100%;padding:7px;border-radius:8px;border:1px solid #334155;background:transparent;color:#64748b;font-size:11px;font-family:inherit;cursor:pointer";
+  sk.addEventListener('click',()=>{ setDrinkWhy(ds,x.uid,{result:'skip',resultAt:new Date().toISOString()}); bg.remove(); render(); }); m.appendChild(sk);
+  bg.appendChild(m); document.body.appendChild(bg);
+}
+// 📊 アルコールタブ：飲む理由と、得られた割合（理由ごと）
+function drinkWhyCard(){
+  const all=[]; (state.dailies||[]).forEach(d=>(d.drinkWhy||[]).forEach(x=>all.push(x))); if(!all.length) return null;
+  const c=div({className:"card",style:{marginBottom:"10px"}}); c.setAttribute('data-drinkwhycard','1');
+  const drink=all.filter(x=>x.action==='drink'), stay=all.filter(x=>x.action==='stay');
+  c.appendChild(div({style:{fontSize:"11px",color:"#94a3b8",marginBottom:"6px"}},"🍶 飲む理由・求めるもの"));
+  c.appendChild(div({style:{fontSize:"12px",color:"#e2e8f0",marginBottom:"8px"}},`飲んだ ${drink.length}回・やめておいた ${stay.length}回`));
+  const by={}; drink.forEach(x=>(x.needs||[]).forEach(k=>{ const o=by[k]||(by[k]={n:0,yes:0,some:0,no:0}); o.n++; if(o[x.result]!=null) o[x.result]++; }));
+  Object.keys(by).sort((a,b)=>by[b].n-by[a].n).forEach(k=>{ const o=by[k], ans=o.yes+o.some+o.no;
+    const r=div({style:{display:"flex",alignItems:"center",gap:"8px",marginBottom:"4px",fontSize:"11px"}});
+    r.appendChild(span({style:{width:"118px",flexShrink:0,color:"#cbd5e1"}},drinkNeedLabel(k)));
+    r.appendChild(span({style:{width:"34px",flexShrink:0,color:"#94a3b8"}},`${o.n}回`));
+    r.appendChild(span({style:{flex:1,color:ans?(o.yes/ans>=0.5?"#4ade80":"#fbbf24"):"#64748b"}},ans?`得られた ${Math.round(o.yes/ans*100)}%・少し ${Math.round(o.some/ans*100)}%・得られなかった ${Math.round(o.no/ans*100)}%`:"振り返りなし"));
+    c.appendChild(r); });
+  const recent=[...all].sort((a,b)=>Date.parse(b.t)-Date.parse(a.t)).slice(0,5);
+  c.appendChild(div({style:{fontSize:"10px",color:"#64748b",margin:"8px 0 3px"}},"最近のひとこと"));
+  recent.forEach(x=>{ const d=new Date(x.t), rs=DRINK_WHY_RESULTS.find(z=>z[0]===x.result);
+    c.appendChild(div({style:{fontSize:"10px",color:"#94a3b8",lineHeight:1.6}},`${d.getMonth()+1}/${d.getDate()} ${hhmm(d.getHours(),d.getMinutes())} ${x.action==='stay'?"🙅 やめておいた":""}「${x.text||"-"}」${rs?` → ${rs[1]}`:""}`)); });
+  return c;
+}
 // ── 気持ち（外飲みの引き金）の記録と集計 ──
 const URGE_MOODS=[{k:'lonely',e:'😔',l:'寂しい'},{k:'bored',e:'😑',l:'退屈'},{k:'stress',e:'😰',l:'ストレス'},{k:'anxious',e:'😟',l:'不安'},{k:'happy',e:'🎉',l:'楽しい気分'},{k:'other',e:'🤔',l:'その他'}];
 function moodLabel(k){ const m=URGE_MOODS.find(x=>x.k===k); return m?`${m.e} ${m.l}`:""; }
@@ -15897,6 +16006,7 @@ function renderAlcohol(vd,isToday){
     const coc=coolOffCard(); if(coc)wrap.appendChild(coc);
   }
   wrap.appendChild(nextDrinkCard()); // 🍺 次に飲みに行く予定（計画飲酒）
+  { const dwc=drinkWhyCard(); if(dwc)wrap.appendChild(dwc); } // 🍶 飲む理由・求めるもの（v15.122）
   { const utc=urgeTriggerCard(); if(utc)wrap.appendChild(utc); } // 🔎 飲みに行きたくなる引き金
   wrap.appendChild(nightRitualCard(vd,true)); // 🌙 飲まない夜のルーティン（飲酒を別の流れに置き換える）
 
@@ -21606,8 +21716,8 @@ document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==
 render();
 _appReady=true;   // ここから先のモード切替は「本人の操作」なのでAlexaを鳴らしてよい
 setTimeout(()=>{ try{ alexaMaybeSyncPlan(); }catch(_){} },2500);
-setInterval(()=>{ try{ nightGateCheck(); }catch(_){} try{ ctGateCheck(); }catch(_){} },30000);   // 🌙 寝支度の時間のお知らせ（開いている間は30秒ごと。画面に戻ったときは描画で確かめる）
-document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'){ try{ nightGateCheck(); }catch(_){} try{ ctGateCheck(); }catch(_){} } });   // 🔊 鳴らす予約をサーバへ（変わっていなければ送らない）
+setInterval(()=>{ overlayChecks(); },30000);   // 🌙 寝支度の時間のお知らせ（開いている間は30秒ごと。画面に戻ったときは描画で確かめる）
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'){ overlayChecks(); } });   // 🔊 鳴らす予約をサーバへ（変わっていなければ送らない）
 applyFontScale(); // 保存済みの文字サイズを適用
 document.title="体調管理 v"+APP_VERSION;
 if(state._goalsMigratedCount){ setTimeout(()=>{ showToast(`過去の目標 ${state._goalsMigratedCount}件を目標ツリーに移動しました`,"#22c55e"); state._goalsMigratedCount=0; },900); }
