@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.122"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.123"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -8368,22 +8368,27 @@ function getActualActivities(vd){
       const cE=customTodoCfgFor(ct,DD); // その日の有効な定義（過去は変更前のまま）
       const ctLbl=(rec&&rec.labelOverride)||cE.label; // その日だけ名前変更を実績にも反映
       const ctNote=(rec&&rec.noteOverride)?`：${rec.noteOverride}`:"";
+      // ⏳ 開始と終了だけ表示（v15.123・炊飯など待つだけのもの）：帯にせず、開始の印と終了の印（かかった時間つき）だけ。日をまたげば終了は次の日の列
+      if(rec&&cE.mode==='timer'&&ct.showEnds&&(rec.startTime||(rec.segs||[]).length)){
+        const segs=rec.segs||[], sT=segs.length?segs[0].s:rec.startTime, st=ctTimerState(rec), eT=rec.endTime||null;
+        const hm=iso=>{ const d=new Date(iso); return hhmm(d.getHours(),d.getMinutes()); }, mm=iso=>{ const d=new Date(iso); return d.getHours()*60+d.getMinutes(); };
+        if(sT&&onVd(sT)) acts.push({title:`▶${ctLbl}${ctNote} ${hm(sT)}${st==='running'?"（計測中）":st==='paused'?"（中断中）":""}`,startMin:mm(sT),endMin:mm(sT)+12,isPoint:true,color:cE.color||"#22c55e",ctUid:ct.uid,ownDay:DD});
+        if(eT&&onVd(eT)) acts.push({title:`✓${ctLbl} ${hm(eT)}（${fmtDur(ctElapsedMs(rec))}）`,startMin:mm(eT),endMin:mm(eT)+12,isPoint:true,color:cE.color||"#22c55e",ctUid:ct.uid,ownDay:DD});
+        return;
+      }
       // 時間計測式：開始時刻から実績へ反映（終了があれば開始〜終了、計測中は開始〜現在）
       // 中断をはさんだ回・中断中は、区間ごとに帯にする（休んでいた時間は塗らない）
       if(rec&&cE.mode==='timer'&&(rec.segs||[]).length){
         const segs=[...rec.segs]; if(rec.startTime&&!rec.endTime) segs.push({s:rec.startTime,e:null});
         const st=ctTimerState(rec);
-        segs.forEach((g,i)=>{ if(!onVd(g.s)) return; const s2=new Date(g.s), sMin=s2.getHours()*60+s2.getMinutes();
-          let eMin; if(g.e){ const e2=new Date(g.e); eMin=fmtDS(e2)===fmtDS(s2)?e2.getHours()*60+e2.getMinutes():1440; } else { const now=new Date(); eMin=(fmtDS(now)===fmtDS(s2))?(now.getHours()*60+now.getMinutes()):1440; }
+        segs.forEach((g,i)=>{ const cp=ctClipToVd(vd,g.s,g.e); if(!cp) return; const sMin=cp.s; let eMin=cp.e;   // 日をまたぐ区間は、その日にかかる分だけ（v15.123）
           if(eMin<=sMin) eMin=sMin+1;
           const tag=!g.e?"（計測中）":(st==='paused'&&i===segs.length-1?"（中断中）":"");
           acts.push({title:"✓"+ctLbl+ctNote+(segs.length>1?`（${i+1}/${segs.length}）`:"")+tag,startMin:sMin,endMin:Math.min(1440,Math.max(sMin+12,eMin)),color:cE.color||"#22c55e",ctUid:ct.uid,ownDay:DD}); });
-      } else if(rec&&cE.mode==='timer'&&rec.startTime&&onVd(rec.startTime)){
-        const s2=new Date(rec.startTime);
-        const sMin=s2.getHours()*60+s2.getMinutes();
-        let eMin, running=!rec.endTime;
-        if(rec.endTime){ const e2=new Date(rec.endTime); eMin=e2.getHours()*60+e2.getMinutes(); if(eMin<=sMin)eMin=sMin+1; }
-        else { const now=new Date(); eMin=(fmtDS(now)===fmtDS(s2))?(now.getHours()*60+now.getMinutes()):1440; if(eMin<=sMin)eMin=sMin+1; }
+      } else if(rec&&cE.mode==='timer'&&rec.startTime&&ctClipToVd(vd,rec.startTime,rec.endTime)){
+        // 日をまたぐ計測は、開始の日は開始〜24時、終了の日は0時〜終了（v15.123。前は開始の日に短い帯だけで、次の日に出なかった）
+        const cp=ctClipToVd(vd,rec.startTime,rec.endTime), sMin=cp.s, running=!rec.endTime;
+        let eMin=cp.e; if(eMin<=sMin)eMin=sMin+1;
         acts.push({title:"✓"+ctLbl+ctNote+(running?"（計測中）":""),startMin:sMin,endMin:Math.min(1440,Math.max(sMin+12,eMin)),color:cE.color||"#22c55e",ctUid:ct.uid,ownDay:DD});
       } else if(rec&&rec.checked&&rec.time&&onVd(rec.time)){
         const t2=new Date(rec.time); const mins=t2.getHours()*60+t2.getMinutes();
@@ -8584,6 +8589,9 @@ function renderActualModal(){
   bg.appendChild(m);return bg;
 }
 
+// 計測の区間 [開始, 終了（無ければ今）] のうち、日 vd にかかる分を、その日の0時からの分で返す。かからなければ null
+function ctClipToVd(vd,sIso,eIso){ const d0=parseDS(vd).getTime(), a=Date.parse(sIso), b=eIso?Date.parse(eIso):Date.now(); if(isNaN(a)||isNaN(b)) return null;
+  const s=Math.max(0,Math.floor((a-d0)/60000)), e=Math.min(1440,Math.ceil((b-d0)/60000)); if(a>=d0+86400000||b<=d0) return null; if(a<d0&&e<=0) return null; return {s,e:Math.max(e,s)}; }
 // 左（予定）列に出すパターン由来のブロック（シフト計画＋パターン予定）
 function getPlannedExtras(vd){
   const out=[];
@@ -8643,6 +8651,12 @@ function getPlannedExtras(vd){
       const rec=(state.todos[D]||{})[ct.uid]||{};
       const cE=customTodoCfgFor(ct,D);
       const lbl=rec.labelOverride||cE.label;
+      if(ct.showEnds){   // ⏳ 開始と終了だけ表示（v15.123）：開始の印と終了の印だけ（日をまたげば終了は次の日の列）
+        const mk=(m,t)=>({title:t,color:cE.color||"#38bdf8",startH:Math.floor(m/60),startM:m%60,endH:Math.floor((m+12)/60),endM:(m+12)%60,startMin:m,endMin:m+12,isPoint:true,customTodo:true,ctUid:ct.uid,ctLabel:lbl,ctDate:D});
+        if(startAbs>=0&&startAbs<1440) out.push(mk(startAbs,`▶ ${lbl} ${fmtHM(s)}${rec.noteOverride?" 📝":""}`));
+        if(tt.eh!=null&&endAbs>0&&endAbs<=1440&&endAbs>startAbs) out.push(mk(Math.min(1439,endAbs),`✓ ${lbl} ${fmtHM(e)}まで`));
+        return;
+      }
       out.push({title:`☑️ ${lbl}${rec.noteOverride?" 📝":""}`,color:cE.color||"#38bdf8",startH:Math.floor(cs/60),startM:cs%60,endH:Math.floor(ce/60),endM:ce%60,customTodo:true,ctUid:ct.uid,ctLabel:lbl,ctDate:D});
     });
   }
@@ -21010,6 +21024,13 @@ function renderCustomTodoModal(){
     m.appendChild(mrow);
     m.appendChild(div({style:{fontSize:"10px",color:"#475569",marginTop:"-6px",marginBottom:"12px",lineHeight:1.5}},isTimer?"▶開始／⏹終了で所要時間を計測します。":"タップで完了チェックします。"));
   }
+  // ⏳ 予定・実績の表示（v15.123）：いつもの帯／開始と終了だけ（炊飯・洗濯など、始めたら待つだけのもの）
+  { const on=!!m0.showEnds; m.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"6px"}},"予定・実績の表示"));
+    const row=div({style:{display:"flex",gap:"8px",marginBottom:"4px"}});
+    const mk=(v,lbl)=>{ const sel=on===v; const b=btn({style:{flex:1,padding:"9px",borderRadius:"8px",cursor:"pointer",fontWeight:600,fontSize:"12px",border:`1px solid ${sel?"#38bdf8":"#334155"}`,background:sel?"#0ea5e922":"transparent",color:sel?"#38bdf8":"#64748b"}},lbl);
+      b.setAttribute('data-ctshowends',v?'1':'0'); b.addEventListener('click',()=>{ m0.showEnds=v; render(); }); return b; };
+    row.appendChild(mk(false,"▮ いつもの帯")); row.appendChild(mk(true,"⏳ 開始と終了だけ")); m.appendChild(row);
+    m.appendChild(div({style:{fontSize:"10px",color:"#475569",marginBottom:"12px",lineHeight:1.5}},on?"予定表に帯を出さず、開始と終了の印だけ出します（炊飯・洗濯など、始めたら待つだけのもの向け。かかった時間は記録に残ります）。":"開始から終了までを帯で出します。")); }
   // 表示するモード（v15.108）：選んだモードの画面に出す。選ばなければ既定モード（いつもの生活モード）
   { const cur=ctShowModes(m0); const dm=lifeModeDef(getDefaultMode());
     m.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"6px"}},"表示するモード"));
@@ -21259,6 +21280,7 @@ function renderCustomTodoModal(){
         const data={uid:m0.uid||Date.now(),label:m0.label.trim(),mode:m0.mode==='timer'?'timer':'check',itype:m0.itype||"week",n:Math.max(1,m0.n||1),startDate:m0.startDate||todayStr(),timeH:m0.timeH!=null?m0.timeH:null,timeM:m0.timeH!=null?(m0.timeM||0):0,endH:m0.timeH!=null&&m0.endH!=null?m0.endH:null,endM:m0.timeH!=null&&m0.endH!=null?(m0.endM||0):null,endNextDay:!!(m0.timeH!=null&&m0.endH!=null&&m0.endNextDay),startNextDay:!!(m0.timeH!=null&&m0.startNextDay),color:m0.color||"#38bdf8",weekdays:(m0.itype==="week"&&m0.weekdays)?[...m0.weekdays]:[],shifts:m0.shifts?[...m0.shifts]:[],weekdayTimes:(m0.weekdayTimes&&Object.keys(m0.weekdayTimes).length)?JSON.parse(JSON.stringify(m0.weekdayTimes)):undefined,byShiftSchedule:!!m0.byShiftSchedule,shiftSchedule:(m0.byShiftSchedule&&m0.shiftSchedule)?JSON.parse(JSON.stringify(m0.shiftSchedule)):undefined,reschedules:(Array.isArray(m0.reschedules)&&m0.reschedules.length)?JSON.parse(JSON.stringify(m0.reschedules)):undefined,fromDone:!!m0.fromDone,alexa:(m0.alexa&&m0.alexa.t)?{...m0.alexa}:undefined};
         { const _r=remindStored(evRemindOf(m0),ctRemindRelative(m0),ctRemindStart(m0)); if(_r) data.remind=_r; }   // ⏰ リマインドの印
         { const _ms=ctShowModes(m0); if(_ms.length) data.showModes=[..._ms]; }   // 🕒 表示するモード（v15.108）
+        if(m0.showEnds) data.showEnds=true;   // ⏳ 開始と終了だけ表示（v15.123）
         if(m0.uid){
           const prev=(state.customTodos||[]).find(x=>x.uid===m0.uid);
           // 既存の編集は「今日以降のみ」反映：変更前の定義を昨日までの過去バージョンとして凍結
