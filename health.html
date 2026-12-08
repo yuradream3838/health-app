@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.123"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.124"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -9061,6 +9061,14 @@ function renderPlanCustomTodoModal(){
     di.style.cssText="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#e2e8f0;font-size:14px;color-scheme:dark;font-family:inherit;box-sizing:border-box;margin-bottom:"+(curRecM0.movedFrom?"6px":"10px");
     di.addEventListener('change',e=>{ if(e.target.value) pc.moveTo=e.target.value; });
     m.appendChild(di);
+    // 🔄 この回だけ動かす／この日から数え直す（あとの回も全部ずらす）（v15.124）
+    if(ct&&ctRecountOk(ct)&&!curRecM0.movedFrom){ if(!pc.moveMode) pc.moveMode='one';
+      const row=div({style:{display:"flex",gap:"6px",margin:"-4px 0 4px"}});
+      const mk=(v,l)=>{ const on=pc.moveMode===v; const b=btn({style:{flex:1,padding:"7px 4px",borderRadius:"7px",cursor:"pointer",fontSize:"11px",fontWeight:on?700:500,fontFamily:"inherit",border:`1px solid ${on?"#38bdf8":"#334155"}`,background:on?"#0ea5e922":"transparent",color:on?"#38bdf8":"#64748b"}},l);
+        b.setAttribute('data-ctmovemode',v); b.addEventListener('click',()=>{ pc.moveMode=v; render(); }); return b; };
+      row.appendChild(mk('one',"この回だけ動かす")); row.appendChild(mk('rest',"🔄 この日から数え直す"));
+      m.appendChild(row);
+      m.appendChild(div({style:{fontSize:"10px",color:"#64748b",margin:"0 0 10px",lineHeight:1.5}},pc.moveMode==='rest'?"選んだ日を新しい起点にして、あとの回も同じ間隔でずらします（元の回は「移動済み」。過去の記録・それまでの周期はそのまま）。":"この回だけ別の日に動かします。次の回からは今までの日のままです。")); }
     if(curRecM0.movedFrom){
       m.appendChild(div({style:{fontSize:"10px",color:"#a5b4fc",margin:"0 0 6px",fontWeight:600}},`↪ ${mdLabel(curRecM0.movedFrom)} から移動してきた回`));
       m.appendChild(btn({style:{width:"100%",padding:"8px",marginBottom:"10px",background:"transparent",border:"1px solid #334155",borderRadius:"8px",color:"#94a3b8",cursor:"pointer",fontSize:"12px"},
@@ -9098,7 +9106,8 @@ function renderPlanCustomTodoModal(){
         if(timeChanged||hadTimeOv) cur.timeOverride={timeH:pc.ov.timeH,timeM:pc.ov.timeM||0,endH:pc.ov.endH,endM:pc.ov.endM,startNextDay:!!pc.ov.startNextDay,endNextDay:!!pc.ov.endNextDay}; }
       setTodo(vd,pc.uid,cur);
       const moveTo=pc.moveTo;
-      if(moveTo && moveTo!==vd){ pushUndo("定期ルーティンを移動しました"); moveCustomTodoDay(pc.uid, vd, moveTo); state.modal=null; showToast(`${mdLabel(moveTo)} に移動して保存しました`); render(); }
+      if(moveTo && moveTo!==vd && pc.moveMode==='rest' && ct && ctRecountOk(ct)){ pushUndo("定期ルーティンを数え直しました"); recountCustomTodoFrom(pc.uid, vd, moveTo); state.modal=null; showToast(`🔄 ${mdLabel(moveTo)} から数え直しました（あとの回もずれます）`); render(); }
+      else if(moveTo && moveTo!==vd){ pushUndo("定期ルーティンを移動しました"); moveCustomTodoDay(pc.uid, vd, moveTo); state.modal=null; showToast(`${mdLabel(moveTo)} に移動して保存しました`); render(); }
       else { state.modal=null; showToast("この日だけ保存しました"); render(); } }},"✅ この日だけ保存"));
   if(hasAnyOv) m.appendChild(btn({style:{width:"100%",padding:"8px",marginBottom:"12px",background:"transparent",border:"1px solid #334155",borderRadius:"8px",color:"#94a3b8",cursor:"pointer",fontSize:"12px"},
     onClick:()=>{ const cur={...((state.todos[vd]||{})[pc.uid]||{})}; delete cur.labelOverride; delete cur.noteOverride; delete cur.timeOverride; setTodo(vd,pc.uid,cur); state.modal=null; showToast("この日の変更を元に戻しました"); render(); }},"↩ この日の変更をすべて元に戻す"));
@@ -15158,6 +15167,30 @@ function customTodoDue(ct, ds){
 function dueCustomTodos(ds){ return (state.customTodos||[]).filter(ct=>customTodoDue(ct,ds)).map(ct=>customTodoCfgFor(ct,ds)); }
 // 特定日の定期ルーティンを別の日(toDs)へ移動する。元の日は除外し、移動先に臨時オカレンス(moved)を作る。
 // 内容の上書き（時刻・名前・メモ）は引き継ぐ。完了状態は引き継がない（未実施で移動）。
+// 🔄 この日から数え直す（v15.124）：fromDs の回を toDs に動かし、toDs を新しい起点にする（あとの回も同じ間隔でずれる）。
+// 「この日以降の周期」（reschedules・手動）を toDs から足す。toDs のほうが後なら、fromDs〜toDs の間に来る今までの周期の回は「移動済み」で外す。
+// 過去の記録・それまでの周期はそのまま。
+// 数え直しができる間隔（N日ごと・N週ごと〔曜日つきも〕）。毎月・直ごとはできない
+function ctRecountOk(ct){ return !!ct&&!ct.byShiftSchedule&&(ct.itype==="day"||ct.itype==="week"); }
+function recountCustomTodoFrom(uid, fromDs, toDs){
+  const src=(state.customTodos||[]).find(c=>c.uid===uid); if(!src||!toDs||toDs===fromDs) return false;
+  const eff=customTodoCfgFor(src,fromDs);
+  if(toDs>fromDs){ let d=fromDs;
+    for(let i=0;i<400&&d<toDs;i++){ const rec=(state.todos[d]||{})[uid]||{};
+      if(!rec.checked&&!rec.moved&&customTodoDue(src,d)) setTodo(d,uid,{...rec,excluded:true,checked:false,time:null,movedTo:toDs});
+      d=addDays(d,1); } }
+  else { const rec=(state.todos[fromDs]||{})[uid]||{}; if(!rec.checked&&!rec.moved) setTodo(fromDs,uid,{...rec,excluded:true,checked:false,time:null,movedTo:toDs}); }
+  const rs=(src.reschedules||[]).filter(r=>!(r.from>=toDs));   // toDs より後の起点は、この数え直しで置き換える
+  rs.push({from:toDs,itype:eff.itype,n:Math.max(1,eff.n||1),weekdays:Array.isArray(eff.weekdays)?[...eff.weekdays]:[],shifts:Array.isArray(eff.shifts)?[...eff.shifts]:[],manual:true});
+  src.reschedules=rs; saveCustomTodos();
+  // toDs の回は、新しい起点でふつうに該当する（臨時の回は作らない）。前に移動先にしていた臨時の回があれば外す
+  const tr={...((state.todos[toDs]||{})[uid]||{})}; if(tr.excluded&&!tr.checked){ delete tr.excluded; delete tr.movedTo; setTodo(toDs,uid,tr); }
+  // 曜日つきの「N週ごと」で、選んだ日がその曜日でないときは、選んだ日にも1回だけ臨時の回を作る（次からは数え直した週のその曜日）
+  if(!customTodoDue(src,toDs)){ const r2={...((state.todos[toDs]||{})[uid]||{})}; setTodo(toDs,uid,{...r2,moved:true,excluded:false,checked:false,time:null,movedFrom:fromDs});
+    // その週の残り（日曜まで）に来る回は外す（その週の分は選んだ日の1回だけ。次は数え直した間隔のあと）
+    let d=addDays(toDs,1); for(let i=0;i<6&&parseDS(d).getDay()!==1;i++){ const rr=(state.todos[d]||{})[uid]||{}; if(!rr.checked&&!rr.moved&&customTodoDue(src,d)) setTodo(d,uid,{...rr,excluded:true,checked:false,time:null,movedTo:toDs}); d=addDays(d,1); } }
+  return true;
+}
 function moveCustomTodoDay(uid, fromDs, toDs){
   if(!toDs || toDs===fromDs) return;
   const fromRec={...((state.todos[fromDs]||{})[uid]||{})};
@@ -21178,7 +21211,9 @@ function renderCustomTodoModal(){
   const sd=document.createElement('input');sd.type='date';sd.value=m0.startDate||todayStr();
   sd.style.cssText="width:100%;padding:9px 12px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#e2e8f0;font-size:14px;font-family:inherit;box-sizing:border-box;margin-bottom:12px;color-scheme:dark";
   sd.addEventListener('change',e=>{if(e.target.value)m0.startDate=e.target.value;});
+  if(m0.uid){ sd.disabled=true; sd.style.opacity="0.55"; sd.style.marginBottom="4px"; }   // すでにある定期ルーティンは周期の位相を保つ（保存しても変わらない）ので触れなくする（v15.124）
   m.appendChild(sd);
+  if(m0.uid) m.appendChild(div({style:{fontSize:"10px",color:"#a5b4fc",margin:"0 0 12px",lineHeight:1.6}},"起点を変えて数え直すときは、予定表でその回を押して「この日だけ変更」→ 日付を選んで「🔄 この日から数え直す」を使ってください（過去の記録はそのまま）。"));
   if(!m0.byShiftSchedule){
   // 時刻（任意）
   const hasTime=m0.timeH!=null;
