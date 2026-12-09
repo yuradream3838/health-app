@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.127"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.128"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -7591,15 +7591,18 @@ function foodDraft(vd){ if(!state.foodLogDraft||state.foodLogDraft.vd!==vd){ sta
     if(!state.foodBase||state.foodBase.vd!==vd) state.foodBase={vd,sel:[...new Set([...(getDaily(vd).foods||[]),...(getDaily(vd).foodLog||[]).map(e=>e.name)])],log:JSON.parse(JSON.stringify(getDaily(vd).foodLog||[]))}; }
   return state.foodLogDraft.list; }
 function newFoodLogUid(list){ return Math.max(Date.now(),...(list||[]).map(x=>(+x.uid||0)+1)); }
-// 🍽 食事の区分（v15.80）：記録は時刻ではなく「朝食・昼食・夕食・間食・晩酌」で選ぶ。foodLog の1件に meal を持つ。
+// 🍽 食事の区分（v15.80）：記録は時刻ではなく「朝食・昼食・夕食・間食・晩酌・夜食（v15.128）」で選ぶ。foodLog の1件に meal を持つ。
 // t（その日の0時からの分）は区分の目安の時刻を入れる（栄養の「今まで」の計算・並び順に使う）。朝昼夕・間食は食事の予定（nutriDayFrame）、
 // 晩酌はその日の最初のお酒の時刻（無ければ夕食の1時間半後）。meal の無い今までの記録は、時刻にいちばん近い区分として見せる。
-const FOOD_MEALS=[{k:"breakfast",l:"朝食"},{k:"lunch",l:"昼食"},{k:"snack",l:"間食"},{k:"dinner",l:"夕食"},{k:"nightcap",l:"晩酌"}];
+const FOOD_MEALS=[{k:"breakfast",l:"朝食"},{k:"lunch",l:"昼食"},{k:"snack",l:"間食"},{k:"dinner",l:"夕食"},{k:"nightcap",l:"晩酌"},{k:"latenight",l:"夜食"}];   // 夜食（v15.128）
 function foodMealTimes(vd){ const o={}; nutriDayFrame(vd).meals.forEach(m=>{ o[m.key]=m.t; });
   const dr=(getDaily(vd).drinks||[]).map(x=>(x.hour||0)*60+(x.min||0)+(x.startNextDay?1440:0)).filter(t=>t>0);
-  o.nightcap=dr.length?Math.min(...dr):o.dinner+90; return o; }
+  o.nightcap=dr.length?Math.min(...dr):o.dinner+90;
+  o.latenight=Math.max(o.dinner+180,o.nightcap+60,22*60+30);   // 夜食の目安：夕食の3時間後・晩酌の1時間後・22:30 のいちばん遅い時刻（v15.128）
+  return o; }
 function foodMealNearest(vd,t,withNightcap){ const T=foodMealTimes(vd); let best="dinner", bd=1e9;
-  FOOD_MEALS.forEach(m=>{ if(m.k==="nightcap"&&!withNightcap) return; const dd=Math.abs(T[m.k]-t); if(dd<bd){ bd=dd; best=m.k; } }); return best; }
+  FOOD_MEALS.forEach(m=>{ if(m.k==="nightcap"&&!withNightcap) return; if(m.k==="latenight"&&t<T.latenight-60) return;   // 夜食は目安の1時間前から
+    const dd=Math.abs(T[m.k]-t); if(dd<bd){ bd=dd; best=m.k; } }); return best; }
 function foodMealOf(vd,e){ return FOOD_MEALS.some(m=>m.k===e.meal)?e.meal:foodMealNearest(vd,+e.t||0,false); }
 // 記録に入れる t：区分の目安の時刻。ただし今日の記録で目安がまだ先なら今の時刻（食べたから記録する＝もう「とった」量に数える）
 function foodMealT(vd,k){ const t=foodMealTimes(vd)[k]; return vd===todayStr()?Math.max(0,Math.min(t,nutriNowMin(vd))):t; }
@@ -7793,7 +7796,7 @@ function renderFoodModal(vd){
         const q=span({style:{flexShrink:0,textAlign:"center",fontSize:"13px",fontWeight:700,color:"#38bdf8",whiteSpace:"nowrap"}},[k>0?amt.slice(0,k):amt,k>0?span({style:{fontSize:"9px",fontWeight:400,marginLeft:"1px"}},amt.slice(k)):null]);
         q.setAttribute('data-foodqty',name); r.appendChild(q); }
       r.appendChild(mini("＋",()=>{ e.qty=Math.round(((+e.qty||1)+0.5)*2)/2; render(); },['data-foodqtyup',name]));
-      // 食事の区分（朝食・昼食・夕食・間食・晩酌）
+      // 食事の区分（朝食・昼食・夕食・間食・晩酌・夜食）
       const ti=document.createElement('select'); ti.setAttribute('data-foodmeal',name); const cur=foodMealOf(FV,e);
       FOOD_MEALS.forEach(m=>{ const o=document.createElement('option'); o.value=m.k; o.textContent=m.l; if(m.k===cur) o.selected=true; ti.appendChild(o); });
       ti.style.cssText="width:66px;box-sizing:border-box;flex-shrink:0;padding:4px 2px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:#e2e8f0;font-size:12px;color-scheme:dark;font-family:inherit";
