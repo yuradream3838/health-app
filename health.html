@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.125"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.126"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -8652,9 +8652,9 @@ function getPlannedExtras(vd){
       const cE=customTodoCfgFor(ct,D);
       const lbl=rec.labelOverride||cE.label;
       if(ct.showEnds){   // ⏳ 開始と終了だけ表示（v15.123）：開始の印と終了の印だけ（日をまたげば終了は次の日の列）
-        const mk=(m,t)=>({title:t,color:cE.color||"#38bdf8",startH:Math.floor(m/60),startM:m%60,endH:Math.floor((m+12)/60),endM:(m+12)%60,startMin:m,endMin:m+12,isPoint:true,customTodo:true,ctUid:ct.uid,ctLabel:lbl,ctDate:D});
-        if(startAbs>=0&&startAbs<1440) out.push(mk(startAbs,`▶ ${lbl} ${fmtHM(s)}${rec.noteOverride?" 📝":""}`));
-        if(tt.eh!=null&&endAbs>0&&endAbs<=1440&&endAbs>startAbs) out.push(mk(Math.min(1439,endAbs),`✓ ${lbl} ${fmtHM(e)}まで`));
+        const mk=(m,t,part)=>({endsPart:part,title:t,color:cE.color||"#38bdf8",startH:Math.floor(m/60),startM:m%60,endH:Math.floor((m+12)/60),endM:(m+12)%60,startMin:m,endMin:m+12,isPoint:true,customTodo:true,ctUid:ct.uid,ctLabel:lbl,ctDate:D});
+        if(startAbs>=0&&startAbs<1440) out.push(mk(startAbs,`▶ ${lbl} ${fmtHM(s)}${rec.noteOverride?" 📝":""}`,'start'));
+        if(tt.eh!=null&&endAbs>0&&endAbs<=1440&&endAbs>startAbs) out.push(mk(Math.min(1439,endAbs),`✓ ${lbl} ${fmtHM(e)}まで`,'end'));
         return;
       }
       out.push({title:`☑️ ${lbl}${rec.noteOverride?" 📝":""}`,color:cE.color||"#38bdf8",startH:Math.floor(cs/60),startM:cs%60,endH:Math.floor(ce/60),endM:ce%60,customTodo:true,ctUid:ct.uid,ctLabel:lbl,ctDate:D});
@@ -11616,7 +11616,10 @@ function eventReflected(ev, vd){
 //  定期ルーティン=所有日でチェック済み／シフト=勤務時間入力／パターン=連動ルーティン完了／通常の予定=実績に反映済み
 function planBlockDone(ev, vd){
   if(isPlanMarkedDone(ev,vd)) return true;   // 実績に出さずに付けた「やった」印
-  if(ev.customTodo) return !!(((state.todos[ev.ctDate||vd]||{})[ev.ctUid])||{}).checked;
+  if(ev.customTodo){ const r=((state.todos[ev.ctDate||vd]||{})[ev.ctUid])||{};
+    // ⏳ 開始と終了だけの印（v15.126）：開始の印は始めたら（計測を始めた・一時停止中・済み）、終了の印は済んだらグレー
+    if(ev.endsPart==='start') return !!(r.checked||r.startTime||(r.segs||[]).length);
+    return !!r.checked; }
   if(ev.shiftBlock){ const d=getDaily(ev.shiftDate||vd); return d.workStart!=null && d.workEnd!=null; }
   if(ev.isPattern){ const pp=(state.planPatterns||[]).find(x=>x.uid===ev.patternUid); if(!pp)return false;
     // 連動ルーティンの完了判定に使う日を決める。連動する単体/セットのルーティンは
