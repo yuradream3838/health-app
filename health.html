@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.126"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.127"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -9011,9 +9011,9 @@ function renderPlanCustomTodoModal(){
         else m.appendChild(div({style:{fontSize:"11px",color:"#eab308",fontWeight:700,marginBottom:"6px"}},`⏸ 一時停止中（ここまで ${fmtDur(ctElapsedMs(recI))}・${recI.segs.length}回目まで）`));
         m.appendChild(ctSegListBox(recI));
         m.appendChild(div({style:{display:"flex",gap:"8px",marginBottom:"8px"}},[
+          bigBtn("✅ 完了",{border:"none",color:"#fff",background:"#16a34a"},()=>{ stopCustomTodoTimer(vd,ctI); showToast(`✅ ${lblI}`); },"stop"),
           running?bigBtn("⏸ 一時停止",{border:"1px solid #eab308",color:"#eab308",background:"#eab30822"},()=>{ pauseCustomTodoTimer(vd,ctI); showToast(`⏸ ${lblI}を一時停止しました`,"#eab308"); },"pause")
-                 :bigBtn("▶ 再開する",{border:"none",color:"#fff",background:"linear-gradient(135deg,#0ea5e9,#6366f1)"},()=>{ startCustomTodoTimer(vd,ctI); showToast(`▶ ${lblI} 再開`); },"resume"),
-          bigBtn("✅ 完了",{border:"none",color:"#fff",background:"#16a34a"},()=>{ stopCustomTodoTimer(vd,ctI); showToast(`✅ ${lblI}`); },"stop")]));
+                 :bigBtn("▶ 再開する",{border:"none",color:"#fff",background:"linear-gradient(135deg,#0ea5e9,#6366f1)"},()=>{ startCustomTodoTimer(vd,ctI); showToast(`▶ ${lblI} 再開`); },"resume")]));
         m.appendChild(div({style:{height:"10px"}}));   // 取り消しは離して置く（v15.125）
         m.appendChild(cancelBtn());
       } else {
@@ -13353,13 +13353,13 @@ function ctTimerControls(vd,ct,opts){
     b.setAttribute('data-ctact',act); b.addEventListener('click',e=>{ e.stopPropagation(); fn(); if(opts.after) opts.after(); }); return b; };
   const stop=()=>{ stopCustomTodoTimer(vd,ct); showToast(`✅ ${lbl}`); };
   if(st==='running'){
+    wrap.appendChild(mk(c?"✓完了":"✅ 完了","#16a34a",stop,"stop",true));
+    wrap.appendChild(div({style:{width:c?"4px":"8px",flexShrink:0}}));   // 完了（左）と一時停止・再開（右）の間をあける（v15.127）
     wrap.appendChild(mk(c?"⏸":"⏸ 一時停止","#eab308",()=>{ pauseCustomTodoTimer(vd,ct); showToast(`⏸ ${lbl}を一時停止しました（ここまで ${fmtDur(ctElapsedMs((state.todos[vd]||{})[ct.uid]))}）`,"#eab308"); },"pause"));
-    wrap.appendChild(div({style:{width:c?"4px":"8px",flexShrink:0}}));   // 一時停止と完了の間をあける（v15.125）
-    wrap.appendChild(mk(c?"✓完了":"✅ 完了","#16a34a",stop,"stop",true));
   } else if(st==='paused'){
-    wrap.appendChild(mk(c?"▶":"▶ 再開",accent,()=>startCustomTodoTimer(vd,ct),"resume"));
-    wrap.appendChild(div({style:{width:c?"4px":"8px",flexShrink:0}}));   // 一時停止と完了の間をあける（v15.125）
     wrap.appendChild(mk(c?"✓完了":"✅ 完了","#16a34a",stop,"stop",true));
+    wrap.appendChild(div({style:{width:c?"4px":"8px",flexShrink:0}}));   // 完了（左）と一時停止・再開（右）の間をあける（v15.127）
+    wrap.appendChild(mk(c?"▶":"▶ 再開",accent,()=>startCustomTodoTimer(vd,ct),"resume"));
   } else wrap.appendChild(mk(c?"▶":"▶ 開始",accent,()=>startCustomTodoTimer(vd,ct),"start"));
   return wrap;
 }
