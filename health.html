@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.129"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.130"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -1805,6 +1805,7 @@ function render(){
   if(state.modal==="bodyComp") content.appendChild(renderBodyCompModal());
   if(state.modal==="patternEdit") content.appendChild(renderPatternEditModal(vd));
   if(state.modal==="planCustomTodo") content.appendChild(renderPlanCustomTodoModal());
+  if(state.modal==="ctWhy") content.appendChild(renderCtWhyModal());   // 🔍 この日に出ない理由（v15.130）
   if(state.modal==="editNap")  content.appendChild(renderAddNapModal(vd,true));
   if(state.goalHistoryType)    content.appendChild(renderGoalHistory(vd));
   if(state.goalEditKey)        content.appendChild(renderGoalEditModal());
@@ -15173,6 +15174,72 @@ function customTodoDue(ct, ds){
   if(ct.shifts&&ct.shifts.length){ const k=getPlanShiftKey(ds)||"off"; if(!ct.shifts.includes(k))return false; }
   return true;
 }
+// 🔍 この日に出ない理由（v15.130）：定期ルーティン ct が日 ds の予定に出る／出ない理由を、customTodoDue と同じ順で調べて文にする。
+// 返り値 {shown:予定表のその日の列に出るか, lines:[{ok,t}]}（ok=true は出る理由・情報、false は出ない理由）
+function ctExplainDay(ct,ds){
+  const L=[], add=(ok,t)=>L.push({ok,t}), rec=(state.todos[ds]||{})[ct.uid]||{}, md=mdLabel, SL=k=>(SHIFT_TYPES[k]&&SHIFT_TYPES[k].label)||({off:"休み1",off2:"休み2"})[k]||k||"休み";
+  const wdj=d=>"日月火水木金土"[d], hm=(h,m)=>hhmm(h,m||0);
+  let due=false;
+  if(rec.moved) { add(true,`ほかの日（${md(rec.movedFrom)}）から、この日に動かした回です。`); due=true; }
+  else if(rec.extra) { add(true,"この日に「🆕 臨時でやる」で足した回です。"); due=true; }
+  else if(rec.excluded){
+    if(rec.movedTo) add(false,`この日の回は ${md(rec.movedTo)} に動かしました（「この回だけ動かす」か「この日から数え直す」）。`);
+    else add(false,"この日の回は「除外」しています（予定表のその回、または定期ルーティンの除外から戻せます）。");
+    return {shown:false,lines:L};
+  }
+  if(!due){
+    if(beforeRecordStart(ds)){ add(false,`📅 記録の開始日（${getRecordStart().replace(/-/g,"/")}）より前の日です。`); return {shown:false,lines:L}; }
+    const pz=ctPauseOn(ct,ds); if(pz&&!rec.checked){ add(false,`⏸ 休止中です（${md(pz.from)}〜${pz.to?md(pz.to):"再開するまで"}）。`); return {shown:false,lines:L}; }
+    const c=customTodoCfgFor(ct,ds);
+    if(c.startDate!==ct.startDate) add(true,`🔄 ${md(c.startDate)} から数え直した周期で数えています（${(ct.reschedules||[]).some(r=>r.from===c.startDate&&r.auto)?"やった日から数え直す":"この日から数え直す／この日以降の変更"}）。`);
+    if(ds<c.startDate){ add(false,`起点の日（${md(c.startDate)}）より前です。`); return {shown:false,lines:L}; }
+    const d=parseDS(ds);
+    if(c.shiftSchedule){ const k=getPlanShiftKey(ds)||"off", ss=c.shiftSchedule[k];
+      if(!ss||!ss.on){ add(false,`直ごとの設定で、この日の直（${SL(k)}）は「やらない」になっています。`); return {shown:false,lines:L}; }
+      if(ss.weekdays&&ss.weekdays.length&&!ss.weekdays.includes(d.getDay())){ add(false,`${SL(k)}の日は ${ss.weekdays.map(wdj).join("・")}曜だけです（この日は${wdj(d.getDay())}曜）。`); return {shown:false,lines:L}; } }
+    due=customTodoDue(ct,ds);
+    if(!due){
+      if(c.itype==="week"&&c.weekdays&&c.weekdays.length&&!c.weekdays.includes(d.getDay())) add(false,`曜日は ${c.weekdays.map(wdj).join("・")}曜だけです（この日は${wdj(d.getDay())}曜）。`);
+      else if(c.shifts&&c.shifts.length&&!c.shifts.includes(getPlanShiftKey(ds)||"off")) add(false,`直が ${c.shifts.map(SL).join("・")} の日だけです（この日の直は ${SL(getPlanShiftKey(ds)||"off")}）。`);
+      else add(false,`周期（${customTodoIntervalLabel(c)}）でこの日は当たりません。`);
+      // 近くの回
+      let prev=null,next=null; for(let i=1;i<=120&&(!prev||!next);i++){ if(!prev&&customTodoDue(ct,addDays(ds,-i))) prev=addDays(ds,-i); if(!next&&customTodoDue(ct,addDays(ds,i))) next=addDays(ds,i); }
+      if(prev||next) add(true,`近くの回：${prev?`前は ${md(prev)}（${wdj(parseDS(prev).getDay())}）`:""}${prev&&next?"・":""}${next?`次は ${md(next)}（${wdj(parseDS(next).getDay())}）`:""}`);
+    }
+  }
+  // 前の日の回が、この日の夜中にかかっていないか
+  { const pd=addDays(ds,-1); if(customTodoDue(ct,pd)){ const tp=customTodoTimeFor(ct,pd); if(tp){ const sp=customTodoSpan(tp); if(sp.e>1440) add(true,`前の日（${md(pd)}）の回が、この日の ${fmtHM(Math.max(0,sp.s-1440))}${sp.s>=1440?"":"（日をまたいで）"}〜${fmtHM(sp.e-1440)} にかかって出ます${tp.sn?"（開始が「翌」）":""}。`); } } }
+  if(!due) return {shown:L.some(x=>x.ok&&/前の日/.test(x.t)),lines:L};
+  add(true,`この日はやる日です（${customTodoIntervalLabel(customTodoCfgFor(ct,ds))}）。`);
+  const tt=customTodoTimeFor(ct,ds);
+  if(!tt){ add(false,ct.shiftSchedule||(ct.weekdayTimes&&Object.keys(ct.weekdayTimes).length)?`この日（${wdj(parseDS(ds).getDay())}曜・直 ${SL(getPlanShiftKey(ds)||"off")}）に使う時刻が決まっていないので、予定表には出ません（定期ルーティンの一覧・モード画面には出ます）。`:"開始時刻が決まっていないので、予定表には出ません（定期ルーティンの一覧・モード画面には出ます）。"); return {shown:false,lines:L}; }
+  const sp=customTodoSpan(tt);
+  if(tt.sn) add(true,`開始が「翌 ${hm(tt.h,tt.m)}」なので、次の日（${md(addDays(ds,1))}）の夜中の列に出ます。`);
+  else add(true,`${hm(tt.h,tt.m)}${tt.eh!=null?`〜${tt.en?"翌":""}${hm(tt.eh,tt.em)}`:""} に出ます${sp.e>1440?`（日をまたぐので ${md(addDays(ds,1))} の列にも続きます）`:""}。`);
+  if(ct.showEnds) add(true,"「⏳ 開始と終了だけ」なので、帯ではなく ▶ 開始・✓ 終了の印だけです。");
+  if(rec.checked) add(true,"この日の回はもう済んでいます（予定はグレー）。");
+  return {shown:!tt.sn,lines:L};
+}
+function renderCtWhyModal(){
+  const W=state.ctWhy||{}, list=state.customTodos||[]; if(!W.uid&&list.length) W.uid=list[0].uid; if(!W.ds) W.ds=state.viewDate||todayStr(); state.ctWhy=W;
+  const bg=div({className:"modal-center"}), m=div({className:"modal-box",style:{maxHeight:"85vh",overflowY:"auto"}}); bg.setAttribute('data-ctwhy','1');
+  bg.addEventListener('click',()=>{ state.modal=null; render(); }); m.addEventListener('click',e=>e.stopPropagation());
+  m.appendChild(div({style:{fontSize:"15px",fontWeight:700,color:"#e2e8f0",marginBottom:"10px"}},"🔍 この日に出ない理由"));
+  const sel=document.createElement('select'); sel.className='sel'; sel.setAttribute('data-ctwhyuid','1'); sel.style.cssText="width:100%;margin-bottom:8px";
+  list.forEach(ct=>{ const o=document.createElement('option'); o.value=String(ct.uid); o.textContent=ct.label||"(無題)"; if(String(ct.uid)===String(W.uid)) o.selected=true; sel.appendChild(o); });
+  sel.addEventListener('change',e=>{ const v=e.target.value; W.uid=isNaN(+v)?v:+v; render(); }); m.appendChild(sel);
+  const di=document.createElement('input'); di.type='date'; di.value=W.ds; di.setAttribute('data-ctwhyds','1');
+  di.style.cssText="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#e2e8f0;font-size:14px;color-scheme:dark;font-family:inherit;box-sizing:border-box;margin-bottom:10px";
+  di.addEventListener('change',e=>{ if(e.target.value){ W.ds=e.target.value; render(); } }); m.appendChild(di);
+  const ct=list.find(c=>String(c.uid)===String(W.uid));
+  if(ct){ const r=ctExplainDay(ct,W.ds), box=div({style:{padding:"10px 12px",borderRadius:"10px",background:"#0f172a",border:`1px solid ${r.shown?"#22c55e55":"#f9731655"}`,marginBottom:"10px"}}); box.setAttribute('data-ctwhyresult',r.shown?'shown':'hidden');
+    box.appendChild(div({style:{fontSize:"13px",fontWeight:800,color:r.shown?"#4ade80":"#fb923c",marginBottom:"6px"}},`${mdLabel(W.ds)}（${"日月火水木金土"[parseDS(W.ds).getDay()]}）の予定表に${r.shown?"出ます":"出ません"}`));
+    r.lines.forEach(x=>box.appendChild(div({style:{fontSize:"12px",color:x.ok?"#cbd5e1":"#fdba74",lineHeight:1.7}},`${x.ok?"・":"✗ "}${x.t}`)));
+    m.appendChild(box);
+    const eb=btn({className:"btn-ghost",style:{width:"100%",marginBottom:"8px"},onClick:()=>{ state.modal=null; state.customTodoModal={...ct}; render(); }},"✏️ この定期ルーティンの設定を開く"); m.appendChild(eb); }
+  m.appendChild(btn({className:"btn-ghost",style:{width:"100%"},onClick:()=>{ state.modal=null; render(); }},"閉じる"));
+  bg.appendChild(m); return bg;
+}
 function dueCustomTodos(ds){ return (state.customTodos||[]).filter(ct=>customTodoDue(ct,ds)).map(ct=>customTodoCfgFor(ct,ds)); }
 // 特定日の定期ルーティンを別の日(toDs)へ移動する。元の日は除外し、移動先に臨時オカレンス(moved)を作る。
 // 内容の上書き（時刻・名前・メモ）は引き継ぐ。完了状態は引き継がない（未実施で移動）。
@@ -15801,6 +15868,7 @@ function renderOccasional(vd){
     card.appendChild(div({style:{display:"flex",alignItems:"center",gap:"6px",marginBottom:"8px"}},[
       div({style:{flex:1,fontSize:"13px",fontWeight:700,color:"#e2e8f0"}},"🔁 定期ルーティン"),
       list.length?hbtn("⏸ 休止",{background:"transparent",border:"1px solid #334155",color:"#94a3b8"},()=>{ state.ctPauseSel=list.filter(ct=>ctPausedNow(ct)).map(ct=>ct.uid); render(); },"data-ctpausemode"):null,
+      list.length?hbtn("🔍 出ない理由",{background:"transparent",border:"1px solid #334155",color:"#94a3b8"},()=>{ state.ctWhy={uid:(state.ctWhy&&state.ctWhy.uid)||list[0].uid,ds:vd}; state.modal="ctWhy"; render(); },"data-ctwhyopen"):null,
       hbtn("＋ 追加",{background:"#0ea5e918",border:"1px solid #0ea5e9",color:"#38bdf8"},()=>{state.customTodoModal={uid:null,label:"",itype:"week",n:1,startDate:vd,timeH:null,timeM:0,color:"#38bdf8",weekdays:[],shifts:[]};render();})
     ]));
   }
