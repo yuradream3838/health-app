@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.128"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.129"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -1742,7 +1742,7 @@ function render(){
       [_rgb('#f1f5f9'),_t0],[_rgb('#e2e8f0'),_t1],[_rgb('#cbd5e1'),_t1b],[_rgb('#94a3b8'),_t2],[_rgb('#64748b'),_t3],[_rgb('#475569'),_t4],[_rgb('#334155'),_tdim]
     ];
   }catch(_){}
-  if(!window._autoTick) window._autoTick=setInterval(()=>{ const changed=autoModeTick(); nudgeNotifyTick(); try{alexaMaybeSyncPlan();}catch(_){} try{syncAutoTick(Date.now());}catch(_){} try{syncPeriodicCheck(Date.now());}catch(_){} if(changed) render(); },60000);
+  if(!window._autoTick) window._autoTick=setInterval(()=>{ const changed=autoModeTick(); nudgeNotifyTick(); try{alexaMaybeSyncPlan();}catch(_){} try{syncAutoTick(Date.now());}catch(_){} try{syncPeriodicCheck(Date.now());}catch(_){} if(changed) bgRender(); },60000);
 
   // 🌙 睡眠前モード：起動中は全画面で専用画面に切り替える（他は描画しない）
   if(state.sleepMode){ content.appendChild(renderSleepMode()); appendModeOverlayModals(content); tintSurfaces(content); overlayChecks(); return; }
@@ -19990,7 +19990,7 @@ async function syncMergeFromServer(){
   setSyncCfg({rev:got.rev,downAt:Date.now(),conflict:undefined});
   try{ foodRebase(); }catch(_){}
   try{ if((!state._autoDay||state.viewDate===state._autoDay)&&!state.modal&&!state.customTodoModal&&!state.goalTreeModal){ state.viewDate=activeDay(); state._autoDay=state.viewDate; } }catch(_){}   // 別の日を見ている・記録しているときは動かさない（v15.102）
-  render();
+  bgRender();   // 入力中なら離れてから（v15.129）
   if(res.fromS) showToast(`☁️ 別の端末のデータと混ぜました（${res.fromS}か所を取り込み）`,"#22c55e");
   return res;
 }
@@ -20012,7 +20012,7 @@ function syncApply(p,rev,opts){
   _syncLastChange=o.dirty?Date.now():0;
   try{ foodRebase(); }catch(_){}
   try{ if((!state._autoDay||state.viewDate===state._autoDay)&&!state.modal&&!state.customTodoModal&&!state.goalTreeModal){ state.viewDate=activeDay(); state._autoDay=state.viewDate; } }catch(_){}
-  render();
+  bgRender();   // 入力中なら離れてから（v15.129）
 }
 async function syncPullInteractive(id,asRev){
   if(!syncReady()) return;
@@ -20220,7 +20220,7 @@ async function propRefresh(force){
         const p=await syncDecode(await rr.arrayBuffer()); items.push({id,at:meta.createdAt,p}); }
       catch(e){ items.push({id,at:meta.createdAt,bad:true,err:(e&&e.message)||"読めません"}); } }
     propSave("_propcache",{items});
-    render();
+    bgRender();   // 入力中なら離れてから（v15.129）
   }catch(_){ }
   finally{ _propBusy=false; }
 }
@@ -21782,7 +21782,25 @@ document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==
 render();
 _appReady=true;   // ここから先のモード切替は「本人の操作」なのでAlexaを鳴らしてよい
 setTimeout(()=>{ try{ alexaMaybeSyncPlan(); }catch(_){} },2500);
-setInterval(()=>{ overlayChecks(); },30000);   // 🌙 寝支度の時間のお知らせ（開いている間は30秒ごと。画面に戻ったときは描画で確かめる）
+// ── 入力画面（モーダル）の外側を押したとき（v15.129）──
+// ・押し始めが外側（背景）でなければ閉じない（入力欄の中で押して外で離した・文字を選んだ指が外に出た、など）
+// ・入力中（キーボードが出ている）に外側を押したら、まずキーボードを閉じるだけ（入力画面は閉じない。もう一度押せば閉じる）
+var _bdDown=null, _bdTyping=false;
+document.addEventListener('pointerdown',e=>{ _bdDown=e.target; const a=document.activeElement; _bdTyping=isTypingEl(a)&&e.target instanceof Element&&e.target.contains(a); },true);   // 押した瞬間に入力中だったか（押すとすぐ入力欄から外れるため）
+function isTypingEl(a){ return !!a&&(a.tagName==='TEXTAREA'||a.tagName==='SELECT'||(a.tagName==='INPUT'&&!['button','checkbox','radio','range','submit','reset','color','file'].includes((a.type||'').toLowerCase()))); }
+document.addEventListener('click',e=>{
+  const down=_bdDown, wasTyping=_bdTyping; _bdDown=null; _bdTyping=false;
+  const t=e.target; if(!(t instanceof Element)||!(t.classList.contains('modal-center')||t.classList.contains('modal-bg'))) return;
+  if(down&&down!==t){ e.stopImmediatePropagation(); e.preventDefault(); return; }
+  const a=document.activeElement; if(wasTyping||(isTypingEl(a)&&t.contains(a))){ try{ if(isTypingEl(a)) a.blur(); }catch(_){} e.stopImmediatePropagation(); e.preventDefault(); }
+},true);
+// ── 入力中は、同期などの裏の描き直しを待つ（v15.129）──
+// 描き直すと入力欄が作り直されてキーボードが閉じ、画面が飛ぶため。入力欄から離れたら描き直す
+var _bgRenderPending=false;
+function isEditingNow(){ return isTypingEl(document.activeElement); }
+function bgRender(){ if(isEditingNow()){ _bgRenderPending=true; return; } _bgRenderPending=false; render(); }
+document.addEventListener('focusout',()=>{ setTimeout(()=>{ if(_bgRenderPending&&!isEditingNow()){ _bgRenderPending=false; render(); } },150); });
+setInterval(()=>{ overlayChecks(); if(_bgRenderPending&&!isEditingNow()){ _bgRenderPending=false; render(); } },30000);   // 🌙 寝支度の時間のお知らせ（開いている間は30秒ごと。画面に戻ったときは描画で確かめる）
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'){ overlayChecks(); } });   // 🔊 鳴らす予約をサーバへ（変わっていなければ送らない）
 applyFontScale(); // 保存済みの文字サイズを適用
 document.title="体調管理 v"+APP_VERSION;
