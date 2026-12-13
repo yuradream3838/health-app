@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.130"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.131"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -3963,6 +3963,8 @@ function medEnsureTick(){
   },250);
 }
 // 🍺 その日に飲んだものの一覧（種類・量・度数・時刻＋飲み終わり／削除）。🍶飲みモードと🍻外飲モードで同じものを使う。無ければ null
+// 飲み物の記録を編集画面で開く（アルコールタブ・🍶飲み/🍻外飲モードの一覧で共通・v15.131）
+function openEditDrink(dr){ state.modal="addDrink"; state.newDrink={typeId:dr.id||resolveDT(dr).id,ml:dr.ml,hour:dr.hour,min:dr.min||0,pct:dr.pct!=null?dr.pct:resolveDT(dr).pct,startNextDay:!!dr.startNextDay,editUid:dr.uid,tasting:{...tastingOf(dr)}}; state.drinkNoteOpen=undefined; render(); }
 function drinkRecordList(vd){
   const drinkList=(getDaily(vd).drinks||[]).map(dr=>({...dr,drinkType:resolveDT(dr)}));
   if(!drinkList.length) return null;
@@ -3970,10 +3972,12 @@ function drinkRecordList(vd){
   drinkList.forEach(dr=>{ const pct=dr.pct!=null?dr.pct:resolveDT(dr).pct, gG=Math.round(pureAlcohol(dr.ml,pct)); const hasEnd=dr.endHour!=null;
     const row=div({style:{display:"flex",alignItems:"center",gap:"7px",padding:"6px 8px",borderRadius:"8px",background:"#ffffff08"}});
     row.appendChild(div({style:{fontSize:"15px"}},dr.drinkType.emoji||"🍺"));
-    row.appendChild(div({style:{flex:1,minWidth:0,fontSize:"12px",color:"#f0e9dd"}},[div({},`${dr.drinkType.label} ${dr.ml}ml・${pct}%`),div({style:{fontSize:"9px",color:"#a89e8c"}},`${hhmm(dr.hour,dr.min||0)}${hasEnd?`〜${hhmm(dr.endHour,dr.endMin||0)}`:""}・純ｱﾙｺｰﾙ${gG}g`)]));
+    const lb=div({style:{flex:1,minWidth:0,fontSize:"12px",color:"#f0e9dd",cursor:"pointer"}},[div({},`${dr.drinkType.label} ${dr.ml}ml・${pct}%`),div({style:{fontSize:"9px",color:"#a89e8c"}},`${hhmm(dr.hour,dr.min||0)}${hasEnd?`〜${hhmm(dr.endHour,dr.endMin||0)}`:""}・純ｱﾙｺｰﾙ${gG}g`)]); lb.setAttribute('data-drinkedit-row',String(dr.uid)); lb.addEventListener('click',(()=>{const x=dr;return()=>openEditDrink(x);})()); row.appendChild(lb);
     const eb=btn({style:{padding:"5px 8px",borderRadius:"7px",border:`1px solid ${hasEnd?"#86efac55":"#ffffff22"}`,background:hasEnd?"#22c55e18":"transparent",color:hasEnd?"#86efac":"#cdc3b2",fontSize:"11px",cursor:"pointer",fontFamily:"inherit",flexShrink:0},title:hasEnd?"飲み終わりを取消":"飲み終わりの時刻を記録"},hasEnd?"✓終":"🍵終");
     eb.addEventListener('click',(()=>{const uid=dr.uid,he=hasEnd;return()=>{ he?clearEnd(vd,uid):recordEnd(vd,uid); };})());
     row.appendChild(eb);
+    const ed=btn({style:{padding:"5px 8px",borderRadius:"7px",border:"1px solid #ffffff22",background:"transparent",color:"#cdc3b2",fontSize:"11px",cursor:"pointer",fontFamily:"inherit",flexShrink:0}},"✏️");   // 編集（v15.131）
+    ed.setAttribute('data-drinkedit',String(dr.uid)); ed.addEventListener('click',(()=>{const x=dr;return()=>openEditDrink(x);})()); row.appendChild(ed);
     const ce=btn({style:{padding:"5px 8px",borderRadius:"7px",border:"1px solid #ffffff22",background:"transparent",color:"#e0a0a0",fontSize:"11px",cursor:"pointer",fontFamily:"inherit",flexShrink:0}},"削除");
     ce.addEventListener('click',(()=>{const uid=dr.uid;return()=>{ const d=getDaily(vd); setDaily(vd,{drinks:(d.drinks||[]).filter(x=>x.uid!==uid)}); showToast("削除しました","#a5b4fc"); render(); };})());
     row.appendChild(ce); list.appendChild(row);
@@ -16206,7 +16210,7 @@ function renderAlcohol(vd,isToday){
       const item=div({style:{background:"#0f172a",borderRadius:"10px",overflow:"hidden",marginBottom:"8px"}},[
         div({style:{display:"flex",alignItems:"center",gap:"10px",padding:"8px 10px"}},[
           span({style:{fontSize:"22px"}},d.drinkType.emoji),
-          div({style:{flex:1,cursor:"pointer"},onClick:(()=>{const dr=d;return()=>{ state.modal="addDrink"; state.newDrink={typeId:dr.id||resolveDT(dr).id,ml:dr.ml,hour:dr.hour,min:dr.min||0,pct:dr.pct!=null?dr.pct:resolveDT(dr).pct,startNextDay:!!dr.startNextDay,editUid:dr.uid,tasting:{...tastingOf(dr)}}; state.drinkNoteOpen=undefined; render(); };})()},[
+          div({style:{flex:1,cursor:"pointer"},onClick:(()=>{const dr=d;return()=>openEditDrink(dr);})()},[
             div({style:{fontSize:"13px",fontWeight:600,color:"#e2e8f0"}},`${d.drinkType.label} ${d.ml}ml`),
             div({style:{fontSize:"10px",color:"#64748b"}},[txt(`🕐 ${sL}`),hasEnd?span({style:{color:"#a78bfa"}},` → 🍵 ${eL}`):null,txt(` ${g.toFixed(1)}g ・ タップで編集`)])
           ]),
