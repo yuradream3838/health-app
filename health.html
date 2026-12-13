@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.131"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.132"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -4915,9 +4915,14 @@ function runningTimers(){
       else if(t.startTime&&!t.endTime) out.push({kind:"item",ds,it,label:it.label,start:t.startTime}); });
     (state.customTodos||[]).forEach(ct=>{ if(ct.mode!=='timer') return; const rec=td[ct.uid]||{};
       if(ctTimerState(rec)==='running') out.push({kind:"ct",ds,ct,label:rec.labelOverride||ct.label||"定期ルーティン",start:rec.startTime,rec}); }); }
+  // 🍺 飲酒中の飲み物（v15.132）：「終わった」をまだ押していない一杯（始めてから12時間以内）
+  { const now=Date.now(); [T,addDays(T,-1)].forEach(ds=>(getDaily(ds).drinks||[]).forEach(dr=>{ if(!dr||dr.endHour!=null||dr.hour==null) return;
+      const st=parseDS(ds).getTime()+((dr.hour*60+(dr.min||0))+(dr.startNextDay?1440:0))*60000; if(st>now||now-st>12*3600000) return;
+      const dt=resolveDT(dr); out.push({kind:"drink",ds,dr,label:`${dt.emoji||"🍺"} ${dt.label} ${dr.ml}ml`,start:new Date(st).toISOString()}); })); }
   return out.sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
 }
 function stopRunningTimer(x){
+  if(x.kind==="drink"){ recordEnd(x.ds,x.dr.uid); return; }   // 飲み終えた（水の声かけも出る）
   if(x.kind==="ct"){ stopCustomTodoTimer(x.ds,x.ct); }
   else stopTodoTimerOn(x.ds,x.it);
   showToast(`⏹ ${x.label} を止めました`); render(); }
@@ -4928,11 +4933,11 @@ function runningTimersCard(){
   list.forEach(x=>{ const st=new Date(x.start), ms=x.kind==="ct"?ctElapsedMs(x.rec):Math.max(0,Date.now()-st.getTime()), long=ms>=3*3600000;
     const row=div({style:{display:"flex",alignItems:"center",gap:"8px",padding:"6px 0",borderTop:"1px solid #ffffff10"}});
     const lw=div({style:{flex:1,minWidth:0}});
-    lw.appendChild(div({style:{fontSize:"13px",color:"#e2e8f0",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}},`${x.kind==="ct"?"🔁 ":"📋 "}${x.label}`));
+    lw.appendChild(div({style:{fontSize:"13px",color:"#e2e8f0",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}},`${x.kind==="ct"?"🔁 ":x.kind==="drink"?"":"📋 "}${x.label}${x.kind==="drink"?"（飲酒中）":""}`));
     lw.appendChild(div({style:{fontSize:"10px",color:long?"#f87171":"#fdba74"}},`${x.ds!==todayStr()?mdLabel(x.ds)+"の分・":""}${hhmm(st.getHours(),st.getMinutes())} 開始・経過 ${fmtDur(ms)}${long?"　⚠ 止め忘れ？":""}`));
     row.appendChild(lw);
-    const b=btn({style:{flexShrink:0,padding:"6px 12px",borderRadius:"8px",border:"1px solid #f97316",background:"#f9731622",color:"#fb923c",fontSize:"12px",fontWeight:700,cursor:"pointer",fontFamily:"inherit"}},"⏹ 止める");
-    b.setAttribute('data-runstop',x.kind==="ct"?`ct:${x.ct.uid}`:`item:${x.it.id}`);
+    const b=btn({style:{flexShrink:0,padding:"6px 12px",borderRadius:"8px",border:"1px solid #f97316",background:"#f9731622",color:"#fb923c",fontSize:"12px",fontWeight:700,cursor:"pointer",fontFamily:"inherit"}},x.kind==="drink"?"⏹ 飲み終えた":"⏹ 止める");
+    b.setAttribute('data-runstop',x.kind==="ct"?`ct:${x.ct.uid}`:x.kind==="drink"?`drink:${x.dr.uid}`:`item:${x.it.id}`);
     b.addEventListener('click',()=>stopRunningTimer(x)); row.appendChild(b);
     card.appendChild(row); });
   return card;
