@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.132"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.133"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -1806,6 +1806,7 @@ function render(){
   if(state.modal==="patternEdit") content.appendChild(renderPatternEditModal(vd));
   if(state.modal==="planCustomTodo") content.appendChild(renderPlanCustomTodoModal());
   if(state.modal==="ctWhy") content.appendChild(renderCtWhyModal());   // 🔍 この日に出ない理由（v15.130）
+  if(state.modal==="bulkShift") content.appendChild(renderBulkShiftModal());   // ⇅ 予定をまとめてずらす（v15.133）
   if(state.modal==="editNap")  content.appendChild(renderAddNapModal(vd,true));
   if(state.goalHistoryType)    content.appendChild(renderGoalHistory(vd));
   if(state.goalEditKey)        content.appendChild(renderGoalEditModal());
@@ -11686,8 +11687,10 @@ function renderDaySchedule(vd,ds,isToday){
   const actuals=[...getActualActivities(vd), ...prevActuals, ...prevEjacTails, ...prevMedTails];
 
   // 予定・実績の追加はタイムラインの空き時間タップで行う（左=予定 / 右=実績）
-  wrap.appendChild(div({style:{marginBottom:"10px"}},[
-    btn({style:{width:"100%",padding:"9px",background:"linear-gradient(135deg,#0ea5e918,#6366f118)",border:"1px solid #6366f1",borderRadius:"8px",color:"#a5b4fc",fontSize:"12px",fontWeight:600,cursor:"pointer"},
+  wrap.appendChild(div({style:{marginBottom:"10px",display:"flex",gap:"6px"}},[
+    (()=>{ const b=btn({style:{flexShrink:0,padding:"9px 12px",background:"transparent",border:"1px solid #38bdf8",borderRadius:"8px",color:"#38bdf8",fontSize:"12px",fontWeight:600,cursor:"pointer",fontFamily:"inherit"}},"⇅ まとめてずらす");
+      b.setAttribute('data-bulkshiftopen','1'); b.addEventListener('click',()=>openBulkShift(vd)); return b; })(),   // v15.133
+    btn({style:{flex:1,padding:"9px",background:"linear-gradient(135deg,#0ea5e918,#6366f118)",border:"1px solid #6366f1",borderRadius:"8px",color:"#a5b4fc",fontSize:"12px",fontWeight:600,cursor:"pointer"},
       onClick:()=>runAISchedule(vd)},state.aiScheduleLoading?"🤖 提案中...":"🤖 AI提案")
   ]));
   // 🚱 休肝日◯日達成（AI提案の下・当日のみ。連続日数は今日基準のため）
@@ -15182,6 +15185,89 @@ function customTodoDue(ct, ds){
   // シフト連動：対象の直の日だけ
   if(ct.shifts&&ct.shifts.length){ const k=getPlanShiftKey(ds)||"off"; if(!ct.shifts.includes(k))return false; }
   return true;
+}
+// ═══ ⇅ 予定をまとめてずらす（v15.133）═══
+// その日の時刻のある予定（単発・繰り返し・定期ルーティン・パターン予定）を、その日だけ◯分ずらす。
+//  単発＝その予定の時刻を直す／繰り返し＝その日だけ（この予定のみ変更と同じ＝その日を除いて単発を作る）／
+//  定期ルーティン＝その日だけの時刻（todos[ds][uid].timeOverride）／パターン予定＝その日だけの時刻（daily.patternOv）。勤務・終日の予定は対象外
+function bulkShiftItems(vd){
+  const out=[], hm=m=>`${m>=1440?"翌":""}${fmtHM(m)}`;
+  (state.schedule[vd]||[]).forEach(e=>{ if(e.allDay||e.startH==null||(e.endDate&&e.endDate>vd)) return; const s0=e.startH*60+(e.startM||0); let e0=(e.endH!=null?e.endH*60+(e.endM||0):s0+60)+(e.endNextDay?1440:0); if(e0<=s0) e0=s0+1;
+    out.push({key:`ev:${e.uid}`,kind:'ev',ref:e,label:`📅 ${e.title||"予定"}`,s:s0,e:e0}); });
+  (state.repeatEvents||[]).filter(e=>repeatMatches(e,vd)&&!beforeRecordStart(vd)).forEach(e=>{ if(e.allDay||e.startH==null) return; const s0=e.startH*60+(e.startM||0); let e0=(e.endH!=null?e.endH*60+(e.endM||0):s0+60)+(e.endNextDay?1440:0); if(e0<=s0) e0=s0+1;
+    out.push({key:`rp:${e.uid}`,kind:'rp',ref:e,label:`🔁 ${e.title||"予定"}`,s:s0,e:e0}); });
+  (state.customTodos||[]).forEach(ct=>{ if(!customTodoDue(ct,vd)) return; const rec=(state.todos[vd]||{})[ct.uid]||{}; if(rec.excluded) return; const tt=customTodoTimeFor(ct,vd); if(!tt) return; const sp=customTodoSpan(tt);
+    out.push({key:`ct:${ct.uid}`,kind:'ct',ref:ct,tt,label:`☑️ ${rec.labelOverride||ct.label||"定期ルーティン"}`,s:sp.s,e:tt.eh!=null?sp.e:null}); });
+  (state.planPatterns||[]).forEach(p=>{ if(p.enabled===false) return; const t=patternTimesFor(p,vd); if(!t) return; const s0=(t.nextDay?1440:0)+t.sH*60+(t.sM||0); let e0=(t.nextDay?1440:0)+t.eH*60+(t.eM||0); if(e0<=s0) e0+=1440;
+    out.push({key:`pt:${p.uid}`,kind:'pt',ref:p,t,label:`🗓 ${((getDaily(vd).patternOv||{})[p.uid]||{}).labelOverride||effectivePattern(p,vd).title||"パターン"}`,s:s0,e:e0}); });
+  out.forEach(x=>x.when=`${hm(x.s)}${x.e!=null?`〜${hm(x.e)}`:""}`);
+  return out.sort((a,b)=>a.s-b.s);
+}
+function openBulkShift(vd){ const items=bulkShiftItems(vd), isT=vd===todayStr(), now=new Date(), nowM=now.getHours()*60+now.getMinutes();
+  state.bulkShift={vd,delta:60,sel:items.filter(x=>!isT||x.s>=nowM).map(x=>x.key)}; state.modal="bulkShift"; render(); }
+// 1件ずらす。ずらせなければ理由の文字列を返す
+function bulkShiftOne(vd,x,d){
+  const ns=x.s+d, ne=x.e!=null?x.e+d:null;
+  if(ns<0) return "前の日にはずらせません";
+  if(x.kind==='ev'||x.kind==='rp'){
+    if(ns>=1440) return "次の日にはずらせません";
+    const tm={startH:Math.floor(ns/60),startM:ns%60,endH:Math.floor((ne%1440)/60),endM:(ne%1440)%60,endNextDay:ne>=1440};
+    if(x.kind==='ev'){ state.schedule[vd]=(state.schedule[vd]||[]).map(e=>e.uid===x.ref.uid?{...e,...tm}:e); }
+    else { const src=(state.repeatEvents||[]).find(e=>e.uid===x.ref.uid); if(!src) return "見つかりません";
+      src.exceptions=[...new Set([...(src.exceptions||[]),vd])];
+      const c={...src}; ["uid","repeatType","startDate","endDate","weekdays","exceptions","isRepeat"].forEach(k=>delete c[k]);
+      (state.schedule[vd]=state.schedule[vd]||[]).push({...c,...tm,uid:Date.now()+Math.floor(Math.random()*100000)}); }
+    return null; }
+  if(x.kind==='ct'){
+    if(ns>=2880) return "2日先にはずらせません";
+    const sn=ns>=1440, so=sn?1440:0, ov={timeH:Math.floor((ns-so)/60),timeM:(ns-so)%60,startNextDay:sn,endH:null,endM:null,endNextDay:false};
+    if(ne!=null){ const r=ne-so, en=r>=1440, rr=en?r-1440:r; ov.endH=Math.floor(rr/60); ov.endM=rr%60; ov.endNextDay=en; }
+    const cur={...((state.todos[vd]||{})[x.ref.uid]||{})}; cur.timeOverride=ov; setTodo(vd,x.ref.uid,cur); return null; }
+  if(x.kind==='pt'){
+    if(ns>=2880) return "2日先にはずらせません";
+    const nd=ns>=1440, st=nd?ns-1440:ns, en=((ne%1440)+1440)%1440;
+    const d0=getDaily(vd), ov={...(d0.patternOv||{})}; ov[x.ref.uid]={...(ov[x.ref.uid]||{}),startH:Math.floor(st/60),startM:st%60,endH:Math.floor(en/60),endM:en%60,nextDay:nd}; delete ov[x.ref.uid].hidden;
+    setDaily(vd,{patternOv:ov}); return null; }
+  return "対象外です";
+}
+function renderBulkShiftModal(){
+  const B=state.bulkShift||{}, vd=B.vd||state.viewDate, items=bulkShiftItems(vd), sel=new Set(B.sel||[]);
+  const bg=div({className:"modal-center"}), m=div({className:"modal-box",style:{maxHeight:"85vh",overflowY:"auto"}}); bg.setAttribute('data-bulkshift','1');
+  bg.addEventListener('click',()=>{ state.modal=null; render(); }); m.addEventListener('click',e=>e.stopPropagation());
+  m.appendChild(div({style:{fontSize:"15px",fontWeight:700,color:"#e2e8f0",marginBottom:"4px"}},`⇅ ${mdLabel(vd)} の予定をまとめてずらす`));
+  m.appendChild(div({style:{fontSize:"10px",color:"#64748b",marginBottom:"10px",lineHeight:1.6}},"選んだ予定を、この日だけずらします（繰り返し・定期ルーティン・パターン予定も、ほかの日はそのまま）。勤務と終日の予定は対象外です。"));
+  // ずらす分
+  m.appendChild(div({style:{fontSize:"11px",color:"#94a3b8",marginBottom:"4px"}},"ずらす時間"));
+  { const row=div({style:{display:"flex",flexWrap:"wrap",gap:"5px",marginBottom:"10px"}});
+    [-120,-60,-30,-15,15,30,60,90,120,180].forEach(v=>{ const on=B.delta===v; const b=btn({style:{padding:"6px 9px",borderRadius:"8px",fontSize:"12px",fontWeight:on?700:500,cursor:"pointer",fontFamily:"inherit",border:`1px solid ${on?"#38bdf8":"#334155"}`,background:on?"#0ea5e922":"transparent",color:on?"#38bdf8":"#94a3b8"}},`${v>0?"＋":"－"}${Math.abs(v)>=60&&Math.abs(v)%60===0?`${Math.abs(v)/60}時間`:`${Math.abs(v)}分`}`);
+      b.setAttribute('data-bulkdelta',String(v)); b.addEventListener('click',()=>{ B.delta=v; render(); }); row.appendChild(b); }); m.appendChild(row); }
+  // 対象
+  { const head=div({style:{display:"flex",alignItems:"center",gap:"6px",marginBottom:"4px"}});
+    head.appendChild(div({style:{flex:1,fontSize:"11px",color:"#94a3b8"}},`ずらす予定（${sel.size}/${items.length}）`));
+    const qb=(t,fn,attr)=>{ const b=btn({style:{padding:"3px 8px",borderRadius:"6px",border:"1px solid #334155",background:"transparent",color:"#94a3b8",fontSize:"10px",cursor:"pointer",fontFamily:"inherit"}},t); b.setAttribute('data-bulkquick',attr); b.addEventListener('click',fn); return b; };
+    const nowM=new Date().getHours()*60+new Date().getMinutes();
+    if(vd===todayStr()) head.appendChild(qb("今から後",()=>{ B.sel=items.filter(x=>x.s>=nowM).map(x=>x.key); render(); },"now"));
+    head.appendChild(qb("全部",()=>{ B.sel=items.map(x=>x.key); render(); },"all"));
+    head.appendChild(qb("なし",()=>{ B.sel=[]; render(); },"none"));
+    m.appendChild(head); }
+  if(!items.length) m.appendChild(div({style:{fontSize:"12px",color:"#64748b",padding:"10px 0"}},"時刻のある予定がありません"));
+  items.forEach(x=>{ const on=sel.has(x.key), r=btn({style:{display:"flex",alignItems:"center",gap:"8px",width:"100%",textAlign:"left",padding:"7px 4px",background:"transparent",border:"none",borderTop:"1px solid #1e293b",cursor:"pointer",fontFamily:"inherit"}});
+    r.setAttribute('data-bulkitem',x.key);
+    r.appendChild(span({style:{width:"20px",height:"20px",flexShrink:0,borderRadius:"5px",border:`2px solid ${on?"#38bdf8":"#475569"}`,background:on?"#38bdf8":"transparent",color:"#0b1120",fontSize:"12px",display:"flex",alignItems:"center",justifyContent:"center"}},on?"✓":""));
+    r.appendChild(span({style:{flex:1,minWidth:0,fontSize:"13px",color:on?"#e2e8f0":"#64748b",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},x.label));
+    const ns=x.s+(B.delta||0), ne=x.e!=null?x.e+(B.delta||0):null, hm=v=>`${v>=1440?"翌":""}${fmtHM(v)}`;
+    r.appendChild(span({style:{flexShrink:0,fontSize:"11px",color:on?"#7dd3fc":"#475569"}},on?`${x.when} → ${hm(ns)}${ne!=null?`〜${hm(ne)}`:""}`:x.when));
+    r.addEventListener('click',()=>{ const s2=new Set(B.sel||[]); if(s2.has(x.key)) s2.delete(x.key); else s2.add(x.key); B.sel=[...s2]; render(); });
+    m.appendChild(r); });
+  const go=btn({style:{width:"100%",padding:"11px",marginTop:"12px",marginBottom:"8px",border:"none",borderRadius:"8px",fontSize:"13px",fontWeight:700,cursor:sel.size?"pointer":"not-allowed",fontFamily:"inherit",background:sel.size?"linear-gradient(135deg,#0ea5e9,#6366f1)":"#334155",color:sel.size?"#fff":"#64748b"}},`⇅ ${sel.size}件をずらす`);
+  go.setAttribute('data-bulkgo','1');
+  go.addEventListener('click',()=>{ if(!sel.size) return; pushUndo("予定をまとめてずらしました"); let ok=0; const ng=[];
+    items.filter(x=>sel.has(x.key)).forEach(x=>{ const why=bulkShiftOne(vd,x,B.delta||0); if(why) ng.push(`${x.label}：${why}`); else ok++; });
+    saveSchedule(); saveRepeatEvents(); try{ alexaSyncPlan(true); }catch(_){}
+    state.modal=null; showToast(`⇅ ${ok}件をずらしました${ng.length?`（${ng.length}件はずらせませんでした：${ng[0]}${ng.length>1?" ほか":""}）`:""}`,ng.length?"#f59e0b":"#38bdf8"); render(); });
+  m.appendChild(go);
+  m.appendChild(btn({className:"btn-ghost",style:{width:"100%"},onClick:()=>{ state.modal=null; render(); }},"閉じる"));
+  bg.appendChild(m); return bg;
 }
 // 🔍 この日に出ない理由（v15.130）：定期ルーティン ct が日 ds の予定に出る／出ない理由を、customTodoDue と同じ順で調べて文にする。
 // 返り値 {shown:予定表のその日の列に出るか, lines:[{ok,t}]}（ok=true は出る理由・情報、false は出ない理由）
