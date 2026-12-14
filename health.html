@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.134"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.135"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -9124,7 +9124,11 @@ function renderPlanCustomTodoModal(){
       setTodo(vd,pc.uid,cur);
       const moveTo=pc.moveTo;
       if(moveTo && moveTo!==vd && pc.moveMode==='rest' && ct && ctRecountOk(ct)){ pushUndo("定期ルーティンを数え直しました"); recountCustomTodoFrom(pc.uid, vd, moveTo); state.modal=null; showToast(`🔄 ${mdLabel(moveTo)} から数え直しました（あとの回もずれます）`); render(); }
-      else if(moveTo && moveTo!==vd){ pushUndo("定期ルーティンを移動しました"); moveCustomTodoDay(pc.uid, vd, moveTo); state.modal=null; showToast(`${mdLabel(moveTo)} に移動して保存しました`); render(); }
+      else if(moveTo && moveTo!==vd){
+        // 移動先の日にもともと回があると、1日1回までなので1つにまとまる（動かした回が消えたように見える）→ 先に確かめる（v15.135）
+        if(ct){ const tr=(state.todos[moveTo]||{})[pc.uid]||{}; let own=false; try{ own=!tr.moved&&!tr.excluded&&customTodoDue({...ct},moveTo); }catch(_){}
+          if(own&&!confirm(`${mdLabel(moveTo)} には、もう「${baseLbl}」の回があります。\n定期ルーティンは1日1回までなので、${mdLabel(vd)} の回を動かすと ${mdLabel(moveTo)} の回と1つにまとまります（${mdLabel(vd)} の回は無くなります）。\n\nよろしいですか？\n（あとの回もずらしたいときは「🔄 この日から数え直す」を使ってください）`)) return; }
+        pushUndo("定期ルーティンを移動しました"); moveCustomTodoDay(pc.uid, vd, moveTo); state.modal=null; showToast(`${mdLabel(moveTo)} に移動して保存しました`); render(); }
       else { state.modal=null; showToast("この日だけ保存しました"); render(); } }},"✅ この日だけ保存"));
   if(hasAnyOv) m.appendChild(btn({style:{width:"100%",padding:"8px",marginBottom:"12px",background:"transparent",border:"1px solid #334155",borderRadius:"8px",color:"#94a3b8",cursor:"pointer",fontSize:"12px"},
     onClick:()=>{ const cur={...((state.todos[vd]||{})[pc.uid]||{})}; delete cur.labelOverride; delete cur.noteOverride; delete cur.timeOverride; setTodo(vd,pc.uid,cur); state.modal=null; showToast("この日の変更を元に戻しました"); render(); }},"↩ この日の変更をすべて元に戻す"));
