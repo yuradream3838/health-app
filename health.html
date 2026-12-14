@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.133"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.134"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -4910,7 +4910,7 @@ function ctTimerRec(vd,ct){ const d=ctTimerDay(vd,ct), r=(state.todos[d]||{})[ct
 // 今日と前2日のうち、計測中のもの（ルーティンのタイマー式・定期ルーティンの時間計測式）。日をまたいで続いているものも拾う
 function runningTimers(){
   const out=[], T=todayStr();
-  for(let i=0;i<3;i++){ const ds=addDays(T,-i), td=state.todos[ds]||{};
+  for(let i=-7;i<3;i++){ const ds=addDays(T,-i), td=state.todos[ds]||{};   // 先の日（動かした回・v15.134）〜前2日
     getTodoItems().forEach(it=>{ if(it.type!=="timer") return; const t=td[it.id]||{}; if(t.excluded) return;
       if(it.multi){ const s=(t.sessions||[]).find(x=>x.startTime&&!x.endTime); if(s) out.push({kind:"item",ds,it,label:it.label,start:s.startTime}); }
       else if(t.startTime&&!t.endTime) out.push({kind:"item",ds,it,label:it.label,start:t.startTime}); });
@@ -8375,9 +8375,11 @@ function getActualActivities(vd){
   // 定期ルーティン：チェック済みを実際列へ。
   //  完了時刻(rec.time)がある場合は「その時刻の日付」がvdのものだけ表示する（前日キーに記録されていても
   //  0時すぎ＝翌日に完了したものは翌日側に出す＝日付ズレ防止）。前日・当日のキーを走査。
-  [addDays(vd,-1), vd].forEach(DD=>{
+  // 回を別の日へ動かすと、計測の記録は動かした先の日のキーに付く（v15.134）ので、前後7日のキーを見る（出す日は計測した時刻で決まる）
+  Array.from({length:15},(_,i)=>addDays(vd,i-7)).forEach(DD=>{
     (state.customTodos||[]).forEach(ct=>{
       const rec=(state.todos[DD]||{})[ct.uid];
+      if(DD!==vd&&DD!==addDays(vd,-1)&&!(rec&&(rec.startTime||(rec.segs||[]).length||(rec.checked&&rec.time)))) return;   // 前後の日は計測・完了の記録があるものだけ
       if(rec&&rec.excluded)return;      // 除外した回は実績にも出さない（予定側・ルーティンと同じ扱い）
       const cE=customTodoCfgFor(ct,DD); // その日の有効な定義（過去は変更前のまま）
       const ctLbl=(rec&&rec.labelOverride)||cE.label; // その日だけ名前変更を実績にも反映
@@ -15356,16 +15358,23 @@ function recountCustomTodoFrom(uid, fromDs, toDs){
   src.reschedules=rs; saveCustomTodos();
   // toDs の回は、新しい起点でふつうに該当する（臨時の回は作らない）。前に移動先にしていた臨時の回があれば外す
   const tr={...((state.todos[toDs]||{})[uid]||{})}; if(tr.excluded&&!tr.checked){ delete tr.excluded; delete tr.movedTo; setTodo(toDs,uid,tr); }
+  // 元の回で計測を始めていた（まだ済んでいない）なら、その記録を選んだ日の回へ動かす（v15.134）
+  { const fr=(state.todos[fromDs]||{})[uid]||{}; const run=ctTakeRunFields(fr); if((run.startTime||run.segs)&&!fr.checked){ const src={...fr}; CT_REC_RUN_KEYS.forEach(k=>delete src[k]); setTodo(fromDs,uid,src);
+      setTodo(toDs,uid,{...((state.todos[toDs]||{})[uid]||{}),...run}); } }
   // 曜日つきの「N週ごと」で、選んだ日がその曜日でないときは、選んだ日にも1回だけ臨時の回を作る（次からは数え直した週のその曜日）
   if(!customTodoDue(src,toDs)){ const r2={...((state.todos[toDs]||{})[uid]||{})}; setTodo(toDs,uid,{...r2,moved:true,excluded:false,checked:false,time:null,movedFrom:fromDs});
     // その週の残り（日曜まで）に来る回は外す（その週の分は選んだ日の1回だけ。次は数え直した間隔のあと）
     let d=addDays(toDs,1); for(let i=0;i<6&&parseDS(d).getDay()!==1;i++){ const rr=(state.todos[d]||{})[uid]||{}; if(!rr.checked&&!rr.moved&&customTodoDue(src,d)) setTodo(d,uid,{...rr,excluded:true,checked:false,time:null,movedTo:toDs}); d=addDays(d,1); } }
   return true;
 }
+// 計測・完了の記録の項目（回を動かすときに一緒に動かす・v15.134）
+const CT_REC_RUN_KEYS=["startTime","endTime","segs","durMs","paused","checked","time","skipped"];
+function ctTakeRunFields(rec){ const o={}; CT_REC_RUN_KEYS.forEach(k=>{ if(rec[k]!==undefined&&rec[k]!==null&&rec[k]!==false) o[k]=rec[k]; }); return o; }
 function moveCustomTodoDay(uid, fromDs, toDs){
   if(!toDs || toDs===fromDs) return;
   const fromRec={...((state.todos[fromDs]||{})[uid]||{})};
-  const carry={}; // 引き継ぐこの日限定の上書き
+  const run=ctTakeRunFields(fromRec), wasMoved=!!fromRec.moved;   // 計測を始めていた・済ませていた回は、その記録ごと動かす（前は元の日に残って「除外」扱いで消えていた）
+  const carry={...run}; // 引き継ぐこの日限定の上書き
   if(fromRec.timeOverride) carry.timeOverride=fromRec.timeOverride;
   if(fromRec.labelOverride) carry.labelOverride=fromRec.labelOverride;
   if(fromRec.noteOverride) carry.noteOverride=fromRec.noteOverride;
@@ -15374,11 +15383,13 @@ function moveCustomTodoDay(uid, fromDs, toDs){
     delete fromRec.moved; delete fromRec.movedFrom; delete fromRec.timeOverride; delete fromRec.labelOverride; delete fromRec.noteOverride;
     setTodo(fromDs, uid, fromRec);
   } else { // 本来の該当日 → 除外
-    setTodo(fromDs, uid, {...fromRec, excluded:true, checked:false, time:null, timeOverride:undefined, movedTo:toDs});
+    const src={...fromRec}; CT_REC_RUN_KEYS.forEach(k=>delete src[k]);
+    setTodo(fromDs, uid, {...src, excluded:true, checked:false, time:null, timeOverride:undefined, movedTo:toDs});
   }
-  // 移動先に臨時オカレンスを作る（除外は解除）
+  if(wasMoved){ const src={...((state.todos[fromDs]||{})[uid]||{})}; CT_REC_RUN_KEYS.forEach(k=>delete src[k]); setTodo(fromDs, uid, src); }
+  // 移動先に臨時オカレンスを作る（除外は解除）。計測・完了の記録があれば一緒に
   const toRec={...((state.todos[toDs]||{})[uid]||{})};
-  setTodo(toDs, uid, {...toRec, ...carry, moved:true, excluded:false, checked:false, time:null, movedFrom:fromDs});
+  setTodo(toDs, uid, {...toRec, checked:false, time:null, ...carry, moved:true, excluded:false, movedFrom:fromDs});
 }
 // 表示日 vd で対応すべき「回」を返す。当日該当なら当日、そうでなければ直近の未実施回を繰り越す。
 // 完了/除外済みの過去回は繰り越さない（最新回のみ対象）。
