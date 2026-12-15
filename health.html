@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.135"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.136"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -9047,8 +9047,8 @@ function renderPlanCustomTodoModal(){
       div({style:{fontSize:"14px",color:"#e2e8f0",whiteSpace:"pre-wrap",wordBreak:"break-word",lineHeight:1.5}},val)
     ]):null;
     const addInfo=(l,v)=>{ const n=infoRow(l,v); if(n)m.appendChild(n); };
-    addInfo("📅 日付", dl);
-    addInfo("🕐 時間", ttI?`${hhmm(ttI.h,ttI.m)}${ttI.eh!=null?`〜${hhmm(ttI.eh,ttI.em)}`:""}`:"時刻指定なし");
+    addInfo("📅 日付", ttI&&ttI.sn?`${mdLabel(addDays(vd,1))}（開始が「翌」なので ${dl} の回）`:dl);   // v15.136
+    addInfo("🕐 時間", ttI?`${hhmm(ttI.h,ttI.m)}${ttI.eh!=null?`〜${ttI.en?"翌":""}${hhmm(ttI.eh,ttI.em)}`:""}`:"時刻指定なし");
     if(doneI&&recI.time){ try{const d=new Date(recI.time); addInfo("✅ 完了時刻", hhmm(d.getHours(),d.getMinutes()));}catch{} }
     addInfo("📝 メモ", (recI.noteOverride||"").trim()||null);
     m.appendChild(btn({className:"btn-ghost",style:{width:"100%",marginTop:"6px"},onClick:()=>{state.modal=null;render();}},"閉じる"));
@@ -9072,11 +9072,14 @@ function renderPlanCustomTodoModal(){
     lin.addEventListener('input',e=>{pc.lblOv=e.target.value;}); m.appendChild(lin); }
   // 日付（変更すると別の日に移動。保存ボタンでまとめて反映）
   if(pc.moveTo===undefined) pc.moveTo=vd;
-  m.appendChild(uLabel("📅 日付（変更すると別の日に移動）"));
+  // 開始が「翌」の回は、予定表では次の日に出る。日付欄はその「始める日」で見せ、保存のときにその回の日（1日前）に直す（v15.136）
+  const ctDOff=(()=>{ try{ const t=ct?customTodoTimeFor(ct,vd):null; return t&&t.sn?1:0; }catch(_){ return 0; } })(); pc.dOff=ctDOff;
+  m.appendChild(uLabel(ctDOff?"📅 始める日（変更すると別の日に移動）":"📅 日付（変更すると別の日に移動）"));
+  if(ctDOff) m.appendChild(div({style:{fontSize:"10px",color:"#a5b4fc",margin:"-2px 0 4px",lineHeight:1.5}},`開始が「翌」なので、予定表に出る日（始める日）で選んでください（記録は前の日〔${mdLabel(addDays(pc.moveTo,0))}〕の回として数えます）。`));
   { const curRecM0=(state.todos[vd]||{})[pc.uid]||{};
-    const di=document.createElement('input'); di.type='date'; di.value=pc.moveTo;
+    const di=document.createElement('input'); di.type='date'; di.value=addDays(pc.moveTo,ctDOff);
     di.style.cssText="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#e2e8f0;font-size:14px;color-scheme:dark;font-family:inherit;box-sizing:border-box;margin-bottom:"+(curRecM0.movedFrom?"6px":"10px");
-    di.addEventListener('change',e=>{ if(e.target.value) pc.moveTo=e.target.value; });
+    di.addEventListener('change',e=>{ if(e.target.value) pc.moveTo=addDays(e.target.value,-ctDOff); });
     m.appendChild(di);
     // 🔄 この回だけ動かす／この日から数え直す（あとの回も全部ずらす）（v15.124）
     if(ct&&ctRecountOk(ct)&&!curRecM0.movedFrom){ if(!pc.moveMode) pc.moveMode='one';
@@ -9123,12 +9126,13 @@ function renderPlanCustomTodoModal(){
         if(timeChanged||hadTimeOv) cur.timeOverride={timeH:pc.ov.timeH,timeM:pc.ov.timeM||0,endH:pc.ov.endH,endM:pc.ov.endM,startNextDay:!!pc.ov.startNextDay,endNextDay:!!pc.ov.endNextDay}; }
       setTodo(vd,pc.uid,cur);
       const moveTo=pc.moveTo;
-      if(moveTo && moveTo!==vd && pc.moveMode==='rest' && ct && ctRecountOk(ct)){ pushUndo("定期ルーティンを数え直しました"); recountCustomTodoFrom(pc.uid, vd, moveTo); state.modal=null; showToast(`🔄 ${mdLabel(moveTo)} から数え直しました（あとの回もずれます）`); render(); }
+      if(moveTo && moveTo!==vd && pc.moveMode==='rest' && ct && ctRecountOk(ct)){ pushUndo("定期ルーティンを数え直しました"); recountCustomTodoFrom(pc.uid, vd, moveTo); state.modal=null; showToast(`🔄 ${mdLabel(addDays(moveTo,pc.dOff||0))} から数え直しました（あとの回もずれます）`); render(); }
       else if(moveTo && moveTo!==vd){
         // 移動先の日にもともと回があると、1日1回までなので1つにまとまる（動かした回が消えたように見える）→ 先に確かめる（v15.135）
         if(ct){ const tr=(state.todos[moveTo]||{})[pc.uid]||{}; let own=false; try{ own=!tr.moved&&!tr.excluded&&customTodoDue({...ct},moveTo); }catch(_){}
-          if(own&&!confirm(`${mdLabel(moveTo)} には、もう「${baseLbl}」の回があります。\n定期ルーティンは1日1回までなので、${mdLabel(vd)} の回を動かすと ${mdLabel(moveTo)} の回と1つにまとまります（${mdLabel(vd)} の回は無くなります）。\n\nよろしいですか？\n（あとの回もずらしたいときは「🔄 この日から数え直す」を使ってください）`)) return; }
-        pushUndo("定期ルーティンを移動しました"); moveCustomTodoDay(pc.uid, vd, moveTo); state.modal=null; showToast(`${mdLabel(moveTo)} に移動して保存しました`); render(); }
+          const sd=x=>mdLabel(addDays(x,pc.dOff||0));
+          if(own&&!confirm(`${sd(moveTo)} には、もう「${baseLbl}」の回があります。\n定期ルーティンは1日1回までなので、${sd(vd)} の回を動かすと ${sd(moveTo)} の回と1つにまとまります（${sd(vd)} の回は無くなります）。\n\nよろしいですか？\n（あとの回もずらしたいときは「🔄 この日から数え直す」を使ってください）`)) return; }
+        pushUndo("定期ルーティンを移動しました"); moveCustomTodoDay(pc.uid, vd, moveTo); state.modal=null; showToast(`${mdLabel(addDays(moveTo,pc.dOff||0))} に移動して保存しました`); render(); }
       else { state.modal=null; showToast("この日だけ保存しました"); render(); } }},"✅ この日だけ保存"));
   if(hasAnyOv) m.appendChild(btn({style:{width:"100%",padding:"8px",marginBottom:"12px",background:"transparent",border:"1px solid #334155",borderRadius:"8px",color:"#94a3b8",cursor:"pointer",fontSize:"12px"},
     onClick:()=>{ const cur={...((state.todos[vd]||{})[pc.uid]||{})}; delete cur.labelOverride; delete cur.noteOverride; delete cur.timeOverride; setTodo(vd,pc.uid,cur); state.modal=null; showToast("この日の変更を元に戻しました"); render(); }},"↩ この日の変更をすべて元に戻す"));
