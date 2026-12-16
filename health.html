@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.137"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.138"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -3925,9 +3925,16 @@ function renderWaterModal(){
       m.appendChild(r); });
     const legacy=waterTotMl(d)-L.reduce((a,x)=>a+x.ml,0); if(legacy>0) m.appendChild(div({style:{fontSize:"10px",color:"#64748b",padding:"6px 0"}},`ほかに明細の無い分 ${waterL(legacy)}（明細をつける前の記録）`));
   } else {
-    m.appendChild(div({style:{fontSize:"11px",color:"#94a3b8",marginBottom:"4px"}},"飲んだ量（合計）"));
+    m.appendChild(div({style:{fontSize:"11px",color:"#94a3b8",marginBottom:"4px"}},"飲んだ量（合計・100ml ずつ）"));
+    // 100ml 単位で決める（v15.138）：−100ml ／ 量 ／ ＋100ml。よく使う量はすぐ選べる
+    { const row=div({style:{display:"flex",gap:"8px",alignItems:"center",marginBottom:"6px"}});
+      const st=(lbl,dl,attr)=>{ const b=btn({style:{flex:1,height:"38px",border:"1px solid #334155",borderRadius:"8px",cursor:"pointer",fontSize:"14px",fontWeight:700,background:"#0f172a",color:"#38bdf8",fontFamily:"inherit"}},lbl);
+        b.setAttribute('data-watermlstep',attr); b.addEventListener('click',()=>{ W.ml=Math.max(100,Math.min(5000,Math.round(((W.ml||0)+dl)/100)*100)); render(); }); return b; };
+      row.appendChild(st("−100ml",-100,"-100"));
+      const v=span({style:{flex:"0 0 110px",textAlign:"center",fontSize:"20px",fontWeight:800,color:"#38bdf8"}},`${W.ml}ml`); v.setAttribute('data-watermlval','1'); row.appendChild(v);
+      row.appendChild(st("＋100ml",100,"+100")); m.appendChild(row); }
     { const row=div({style:{display:"flex",flexWrap:"wrap",gap:"5px",marginBottom:"10px"}});
-      [200,400,500,600,800,1000,1500].forEach(v=>{ const on=W.ml===v; const b=btn({style:{padding:"6px 10px",borderRadius:"8px",fontSize:"12px",fontWeight:on?700:500,cursor:"pointer",fontFamily:"inherit",border:`1px solid ${on?"#38bdf8":"#334155"}`,background:on?"#0ea5e922":"transparent",color:on?"#38bdf8":"#94a3b8"}},waterL(v));
+      [200,500,1000,1500].forEach(v=>{ const on=W.ml===v; const b=btn({style:{padding:"4px 9px",borderRadius:"7px",fontSize:"11px",fontWeight:on?700:500,cursor:"pointer",fontFamily:"inherit",border:`1px solid ${on?"#38bdf8":"#1e3a5f"}`,background:on?"#0ea5e922":"transparent",color:on?"#38bdf8":"#64748b"}},`${v}ml`);
         b.setAttribute('data-waterml',String(v)); b.addEventListener('click',()=>{ W.ml=v; render(); }); row.appendChild(b); }); m.appendChild(row); }
     m.appendChild(div({style:{fontSize:"11px",color:"#94a3b8",marginBottom:"4px"}},"いつ飲んだ分か"));
     { const row=div({style:{display:"flex",gap:"5px",marginBottom:"8px"}});
