@@ -125,7 +125,7 @@ CODEMAP-INDEX.md の `##` 見出しと同じ区切り。大まかな行の位置
 | データ | 形 | 主に触る関数 |
 |---|---|---|
 | `state.dailies` | `[{dateStr:"YYYY-MM-DD", …項目}]`。日ごとに1つ。項目は `drinks[]`・`foods`/`foodLog`・`water`・`bedTime`・`wakeTime`・`naps[]`・`awakenings[]`・`actuals[]`（実績）・`actualNotes`・`planDone`・`meds[]`・`routineOverrides`・`windDownAt`・`sleepQuality`・`sleepNote`・`dream`・`planShift`・`workStart`/`workEnd`・`cravings`・`investments`・`workouts`・`cardio`・`stretch`・`patternOv` など | `getDaily` / `setDaily` |
-| （日記の飲水・v15.137） | `daily.water`（合計L）＋`daily.waterLog`（1件ずつ：`{uid,ml,t,at,back?,from?,to?,label?}`）。足す・消すは `waterAdd` / `waterRemove` / `waterMinus` を通す（合計と明細を一緒に直す）。準備した水は `daily.waterPrep`（v15.139）。残りを入れると飲んだ分を `prepUid` つきの明細として足す（`waterPrepSetRest`）。`t` はその日の0時からの分（夜中は1440より後） | `waterAdd` |
+| （日記の飲水・v15.137） | `daily.water`（合計L）＋`daily.waterLog`（1件ずつ：`{uid,ml,t,at,back?,from?,to?,label?}`）。足す・消すは `waterAdd` / `waterRemove` / `waterMinus` を通す（合計と明細を一緒に直す）。準備した水は `daily.waterPrep`（v15.139）。残りは保存せず `準備した量−prepUid つき明細の合計`（`waterPrepRest`・v15.141）。飲むたび・残りを入れるたびに `prepUid` つきの明細を1件ずつ足す（`waterPrepDrink` / `waterPrepSetRest`）。`t` はその日の0時からの分（夜中は1440より後） | `waterAdd` |
 | `state.logs` | `[{dateStr, hour, score, mental, symptoms, note, pressure, pressureDiff, pulse?, temp?}]`。日・時ごとの体調（temp＝体温℃・v15.117） | `getLog` / `setLog`、`renderScoreModal` |
 | `state.todos` | `{ "YYYY-MM-DD": { 項目id: {checked, time, startTime?, endTime?, sessions?[]} } }`。ルーティンの実施記録（キー `_todo`） | `setTodo`・`toggleTodoQuick`・`isTodoDone` |
 | ルーティンの項目 | `getTodoItems()`（既定は `TODO_ITEMS`・`type:"check"/"timer"`・`mode`）、まとめは `state.routines` | `saveTodoItems` / `saveRoutines` |
