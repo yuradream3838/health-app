@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.142"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.143"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -757,7 +757,7 @@ const DRINK_TYPES = [
 
 const FOOD_CATS = [
   {id:"grain",   label:"穀物・主食",   emoji:"🌾", items:["玄米","そば","小麦"]},
-  {id:"protein", label:"たんぱく質",   emoji:"🥩", items:["納豆","豆腐","鶏肉","豚肉","牛肉","レバー","卵"]},
+  {id:"protein", label:"たんぱく質",   emoji:"🥩", items:["納豆","豆腐","豆類","鶏肉","豚肉","牛肉","レバー","卵"]},
   {id:"seafood", label:"魚介類",       emoji:"🐟", items:["青魚","カツオ","牡蠣","あさり・しじみ","タコ・イカ","旬の魚"]},
   {id:"veggie",  label:"野菜",         emoji:"🥦", items:["めかぶ","ブロッコリー","ほうれん草","玉ねぎ","オクラ","ブロッコリースプラウト","トマト","アボカド","旬の野菜"]},
   {id:"mush",    label:"きのこ・芋",   emoji:"🍄", items:["きのこ","芋類"]},
@@ -770,7 +770,7 @@ const FOOD_CATS = [
 ];
 
 const FOOD_EMOJI = {
-  "玄米":"🌾","そば":"🍜","小麦":"🌾","カレー":"🍛","納豆":"🫘","豆腐":"⬜","鶏肉":"🐔","豚肉":"🐷","牛肉":"🐄",
+  "玄米":"🌾","そば":"🍜","小麦":"🌾","カレー":"🍛","納豆":"🫘","豆類":"🫘","豆腐":"⬜","鶏肉":"🐔","豚肉":"🐷","牛肉":"🐄",
   "レバー":"🫀","卵":"🥚","青魚":"🐟","カツオ":"🎣","牡蠣":"🦪","あさり・しじみ":"🐚",
   "タコ・イカ":"🦑","旬の魚":"🐠","めかぶ":"🟢","ブロッコリー":"🥦","ほうれん草":"🌿",
   "玉ねぎ":"🧅","オクラ":"🟢","ブロッコリースプラウト":"🌱","トマト":"🍅","アボカド":"🥑",
@@ -1194,6 +1194,13 @@ function loadStorage(){
       if(ch){ localStorage.setItem(STORAGE_KEY+"_foodcats",JSON.stringify({cats:state.foodCats,emoji:state.foodEmoji||{}}));
         try{ const st=JSON.parse(localStorage.getItem(STORAGE_KEY+"_syncstamps")||"{}")||{}; st.foodCats=Date.now(); localStorage.setItem(STORAGE_KEY+"_syncstamps",JSON.stringify(st)); }catch(_){} }
       localStorage.setItem(STORAGE_KEY+"_foodadd_curry2","1"); } }catch(_){}
+    // 🫘 豆類（v15.143）：「たんぱく質」に入れる（この端末で1回だけ。あとで消したらもう足さない）
+    try{ if(Array.isArray(state.foodCats)&&!localStorage.getItem(STORAGE_KEY+"_foodadd_beans")){
+      if(!state.foodCats.some(c=>(c.items||[]).includes("豆類"))){ const pr=state.foodCats.find(c=>c.id==="protein")||state.foodCats.find(c=>/たんぱく/.test(c.label||""))||state.foodCats[state.foodCats.length-1];
+        if(pr){ const it=[...(pr.items||[])], k=it.indexOf("豆腐"); if(k>=0) it.splice(k+1,0,"豆類"); else it.push("豆類"); pr.items=it;
+          localStorage.setItem(STORAGE_KEY+"_foodcats",JSON.stringify({cats:state.foodCats,emoji:state.foodEmoji||{}}));
+          try{ const st=JSON.parse(localStorage.getItem(STORAGE_KEY+"_syncstamps")||"{}")||{}; st.foodCats=Date.now(); localStorage.setItem(STORAGE_KEY+"_syncstamps",JSON.stringify(st)); }catch(_){} } }
+      localStorage.setItem(STORAGE_KEY+"_foodadd_beans","1"); } }catch(_){}
     const mlg=localStorage.getItem(STORAGE_KEY+"_modelog");
     if(mlg){try{const a=JSON.parse(mlg); if(Array.isArray(a))state.modeLog=a;}catch{}}
     _modeLogLoaded=true;
@@ -7616,6 +7623,7 @@ function foodAddRow(cat){
 // 値：p＝たんぱく質 f＝脂質 c＝炭水化物 fib＝食物繊維（g）・w＝水分（ml・飲み物だけ）・u＝1人前の単位
 const FOOD_NUTRI={
   "カレー":{u:"ルー1皿分(20g)",p:1.3,f:6.8,c:8.9,fib:0.7},   // カレールウ（食品成分表をもとにした概算・ごはんや具は別）
+  "豆類":{u:"ミックスビーンズ等50g",p:5,f:2,c:9,fib:4.5},   // 🫘 大豆・ひよこ豆・いんげん豆など（ゆで・ドライパック）の概算（v15.143。何の豆かは📝メモに）
   "玄米":{u:"茶碗1杯(150g)",p:4.2,f:1.5,c:53,fib:2.1}, "そば":{u:"1人前(ゆで200g)",p:9.6,f:2,c:52,fib:4}, "小麦":{u:"食パン1枚(60g)",p:5.3,f:2.5,c:28,fib:1.4},
   "納豆":{u:"1パック(45g)",p:7.4,f:4.5,c:5.4,fib:3}, "豆腐":{u:"1/3丁(100g)",p:7,f:4.9,c:1.5,fib:0.4}, "鶏肉":{u:"100g",p:23,f:2,c:0,fib:0},
   "豚肉":{u:"100g",p:19,f:19,c:0.2,fib:0}, "牛肉":{u:"100g",p:20,f:10,c:0.4,fib:0}, "レバー":{u:"50g",p:9.5,f:1.6,c:0.3,fib:0}, "卵":{u:"1個(50g)",p:6.1,f:5.1,c:0.2,fib:0},
