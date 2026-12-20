@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.141"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.142"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -4416,11 +4416,9 @@ function renderLifeScreen(){
   } else if(c==='shop'){
     if(soberPlanned(activeDay())){ const sb=div({style:{padding:'10px 12px',borderRadius:'11px',background:'#22c55e18',border:'1px solid #22c55e66',color:'#bbf7d0',fontSize:'13px',fontWeight:700,textAlign:'center',lineHeight:1.6,marginBottom:'12px'}},'🚱 今日は休肝日。お酒は買わない日');
       sb.setAttribute('data-shopsober','1'); inner.appendChild(sb); }
-    inner.appendChild(div({style:{textAlign:'center',fontSize:'13px',color:'#cbd5e1',lineHeight:1.7,marginBottom:'14px',whiteSpace:'pre-line'}},'リストにあるものを買おう。\nついで買いはひと呼吸おいてから。'));
+    inner.appendChild(div({style:{textAlign:'center',fontSize:'13px',color:'#cbd5e1',lineHeight:1.7,marginBottom:'14px',whiteSpace:'pre-line'}},'買うものを決めてから。\nついで買いはひと呼吸おいてから。'));
     addAssigned();
-    // タスク→買物リストをまるごと表示（同じ関数・同じデータ。買ったらチェック）
-    { const sl=renderTaskList("shopping","🛒 買物リスト","選んだ分類のものだけ表示。買ったらチェック（タスクの買物リストと同じ）",{onlyCat:true});
-      sl.setAttribute('data-shopmodelist','1'); inner.appendChild(sl); }
+    // 買物リストは別のアプリに移した（v15.142）ので、この画面には出さない
   } else if(c==='health'){
     inner.appendChild(div({style:{textAlign:'center',fontSize:'13px',color:'#cbd5e1',lineHeight:1.7,marginBottom:'14px',whiteSpace:'pre-line'}},'体のメンテナンスの時間。\n通院・服薬・ストレッチ・測定など。'));
     inner.appendChild(modeTagPicker(key,def.color));
@@ -10378,13 +10376,13 @@ function renderDiaryHub(vd,ds,curH,isToday){
 
 // ── タスクハブ（TODO・目標・やること・買物）──
 function renderTaskHub(vd,ds,isToday){
-  if(!["ルーティン","定期ルーティン","目標","TODO","買物"].includes(state.taskSubTab))state.taskSubTab="ルーティン";
-  return renderSubHub(["ルーティン","定期ルーティン","目標","TODO","買物"],state.taskSubTab,t=>{state.taskSubTab=t;render();},()=>{
+  // 🛒 買物リストは別のアプリに移したのでタブを外した（v15.142・データは消さない）
+  if(!["ルーティン","定期ルーティン","目標","TODO"].includes(state.taskSubTab))state.taskSubTab="ルーティン";
+  return renderSubHub(["ルーティン","定期ルーティン","目標","TODO"],state.taskSubTab,t=>{state.taskSubTab=t;render();},()=>{
     if(state.taskSubTab==="ルーティン") return renderTodo(vd,ds,isToday);
     if(state.taskSubTab==="定期ルーティン") return renderOccasional(vd);
     if(state.taskSubTab==="目標") return renderGoals(vd,ds);
     if(state.taskSubTab==="TODO") return padBody(renderTaskMatrix());
-    if(state.taskSubTab==="買物") return padBody(renderTaskList("shopping","🛒 買物リスト","買うものメモ"));
   });
 }
 
@@ -10845,7 +10843,6 @@ const FEATURE_INDEX=[
     {label:"定期ルーティン",desc:"曜日/間隔で繰り返す予定(タイマー対応)",go:()=>{state.tab="タスク";state.taskSubTab="定期ルーティン";}},
     {label:"目標",desc:"目標ツリー(年間〜日次)",go:()=>{state.tab="タスク";state.taskSubTab="目標";}},
     {label:"TODO",desc:"やること／やりたいこと（重要度・緊急度で優先順位）",go:()=>{state.tab="タスク";state.taskSubTab="TODO";}},
-    {label:"買物リスト",desc:"買うものメモ",go:()=>{state.tab="タスク";state.taskSubTab="買物";}},
   ]},
   {group:"🏆 達成",items:[
     {label:"達成",desc:"連続記録・ご褒美",go:()=>{state.tab="達成";state.achieveSubTab="達成";}},
@@ -19847,7 +19844,7 @@ function qaRecords(){
   });
   (state.bodyComps||[]).forEach(b=>push(b.date,"body",`体重${b.weight??"?"}kg 体脂肪${b.bodyFat??"?"}%`));
   const tsk=(arr,src)=>(arr||[]).forEach(t=>{ const ds=(typeof t.uid==="number"&&t.uid>1e12)?fmtDS(new Date(t.uid)):today; push(ds,src,`${t.text||""}${t.done?"（完了）":"（未完了）"}${t.kind==="wish"?"（やりたいこと）":""}${t.note?` メモ:${t.note}`:""}${evRemindOf(t)?` 🔔${evRemindLabel(evRemindOf(t))}`:""}`); });
-  tsk((state.tasks||{}).todo,"task"); tsk((state.tasks||{}).shopping,"shop");
+  tsk((state.tasks||{}).todo,"task");   // 買物リストは別のアプリに移した（v15.142）ので探さない
   (state.customTodos||[]).forEach(ct=>push(ct.startDate,"ctdef",`${ct.label}（${customTodoIntervalLabel(ct)}・${ct.startDate}〜）${ct.note?` メモ:${ct.note}`:""}${evRemindOf(ct)?` 🔔${evRemindLabel(evRemindOf(ct))}`:""}${ctPausedNow(ct)?"（休止中）":""}`));
   getModeLog().forEach(x=>{ if(!x.tag) return; const def=lifeModeDef(x.key)||{}; const st=new Date(x.start); push(fmtDS(st),"mode",`${def.icon||""}${def.label||x.key} ${hhmm(st.getHours(),st.getMinutes())}〜 タグ:${x.tag}`); });
   (state.selfModeLog||[]).forEach(x=>{ if(!x.note) return; const def=lifeModeDef(x.mode)||{}; push(qaDsOf(x.t),"care",`${def.icon||""}${def.label||x.mode} 「${x.note}」`); });
@@ -20561,12 +20558,8 @@ function propCheckOp(op){
     const dup=(getDaily(d).actuals||[]).some(x=>(x.title||"").trim()===entry.title&&(x.startH||0)===entry.startH&&(x.startM||0)===entry.startM&&!!x.startNextDay===entry.startNextDay);
     return {op:{type:"actual.add",date:d,entry},dup};
   }
-  if(op.type==="shopping.add"){
-    if(!_propStr(op.text,100)) return {err:"買物の文面がありません"};
-    if(op.cat!=null&&!SHOP_CATS.some(s=>s.k===op.cat)) return {err:"買物の分類が違います"};
-    const text=op.text.trim(), cat=op.cat==null?"food":op.cat;   // 分類なしはアプリの既定（🍎 食品）
-    return {op:{type:"shopping.add",text,cat},dup:propShopDup(text)};
-  }
+  if(op.type==="shopping.add") return {err:"買物リストは別のアプリに移したので受け付けません（shopping.add・v15.142）"};
+
   return {err:`受け付けない操作です（${String(op.type||"?").slice(0,30)}）`};
 }
 // 買物リストに同じ文面の、まだ買っていない項目があるか
