@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.144"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.145"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -3893,7 +3893,8 @@ function waterAdd(vd,ml,o){ o=o||{}; const d=getDaily(vd), L=[...(d.waterLog||[]
   const e={uid,ml:Math.round(ml),t:o.t!=null?o.t:waterNowMin(vd),at:new Date().toISOString()};
   if(o.back){ e.back=true; if(o.from!=null&&o.to!=null){ e.from=o.from; e.to=o.to; } if(o.label) e.label=o.label; }
   L.push(e); L.sort((a,b)=>waterEffT(a)-waterEffT(b)); setDaily(vd,{waterLog:L,water:waterSetTot(waterTotMl(d)+e.ml)}); return e; }
-function waterRemove(vd,uid){ const d=getDaily(vd), L=d.waterLog||[], x=L.find(y=>y.uid===uid); if(!x) return; setDaily(vd,{waterLog:L.filter(y=>y.uid!==uid),water:waterSetTot(waterTotMl(d)-x.ml)}); }
+function waterRemove(vd,uid){ const d=getDaily(vd), L=d.waterLog||[], x=L.find(y=>y.uid===uid); if(!x) return; setDaily(vd,{waterLog:L.filter(y=>y.uid!==uid),water:waterSetTot(waterTotMl(d)-x.ml)});
+  if(x.prepUid!=null&&typeof waterPrepAutoEnd==="function") waterPrepAutoEnd(vd,x.prepUid); }   // 飲みきりの準備した水は、残りが戻れば開き直す（v15.145）
 // −：いちばん新しい「その場で押した」記録から減らす（明細が無ければ合計だけ減らす）
 function waterMinus(vd,ml){ const d=getDaily(vd), L=d.waterLog||[], tot=waterTotMl(d); if(tot<=0) return;
   const live=[...L].filter(x=>!x.back).sort((a,b)=>(b.t-a.t)||(b.uid-a.uid))[0];
@@ -3925,7 +3926,7 @@ function waterPrepRest(vd,pp){ return Math.max(0,pp.ml-waterPrepDrank(vd,pp)); }
 function waterTagPrep(vd,euid,puid){ setDaily(vd,{waterLog:waterLogOf(vd).map(x=>x.uid===euid?{...x,prepUid:puid}:x)}); }
 // その場で準備した水から飲んだ（100ml）
 function waterPrepDrink(vd,uid,ml){ const pp=waterPrepOf(vd).find(x=>x.uid===uid); if(!pp||!waterPrepOpen(pp)) return 0; const d=Math.min(ml||100,waterPrepRest(vd,pp)); if(d<=0) return 0;
-  const e=waterAdd(vd,d,{label:pp.label}); waterTagPrep(vd,e.uid,uid); return d; }
+  const e=waterAdd(vd,d,{label:pp.label}); waterTagPrep(vd,e.uid,uid); waterPrepAutoEnd(vd,uid); return d; }
 // 残りを入れる：前の残りとの差を、今回飲んだ分として1件足す（減っていなければ、新しい分から減らす）
 function waterPrepSetRest(vd,uid,rest){
   const pp=waterPrepOf(vd).find(x=>x.uid===uid); if(!pp) return;
@@ -3935,7 +3936,7 @@ function waterPrepSetRest(vd,uid,rest){
     const e=waterAdd(vd,delta,{back:true,from,to,t:to,label:pp.label}); waterTagPrep(vd,e.uid,uid); }
   else if(delta<0){ let back=-delta; [...waterLogOf(vd).filter(x=>x.prepUid===uid)].sort((a,b)=>b.t-a.t||b.uid-a.uid).forEach(x=>{ if(back<=0) return;
       if(x.ml>back){ const dd=getDaily(vd); setDaily(vd,{waterLog:waterLogOf(vd).map(y=>y.uid===x.uid?{...y,ml:y.ml-back}:y),water:waterSetTot(waterTotMl(dd)-back)}); back=0; } else { back-=x.ml; waterRemove(vd,x.uid); } }); }
-  setDaily(vd,{waterPrep:waterPrepOf(vd).map(x=>x.uid===uid?{...x,restAt:new Date().toISOString()}:x)}); }
+  setDaily(vd,{waterPrep:waterPrepOf(vd).map(x=>x.uid===uid?{...x,restAt:new Date().toISOString()}:x)}); waterPrepAutoEnd(vd,uid); }
 // 🏁 途中で終了・🌅 翌日へ持ち越し（v15.144）：pp.ended＝{at, reason:'stop'|'carry', rest:そのときの残り, to?:持ち越した日}。終わった準備した水からは飲めない
 function waterPrepOpen(pp){ return !!pp&&!pp.ended; }
 function waterPrepEnd(vd,uid,reason,extra){ setDaily(vd,{waterPrep:waterPrepOf(vd).map(x=>x.uid===uid?{...x,ended:{at:new Date().toISOString(),reason:reason||"stop",rest:waterPrepRest(vd,x),...(extra||{})}}:x)}); }
@@ -3949,8 +3950,11 @@ function waterPrepCarry(vd){
     L.push({uid,ml:rest,label:pp.label,t:Math.round(d.wakeTime*60),carriedFrom:{ds:pd,uid:pp.uid,ml:pp.ml}}); setDaily(vd,{waterPrep:L});
     waterPrepEnd(pd,pp.uid,"carry",{to:vd}); n++; });
   return n; }
+function waterPrepAutoEnd(vd,uid){ const pp=waterPrepOf(vd).find(x=>x.uid===uid); if(!pp) return; const rest=waterPrepRest(vd,pp);
+  if(!pp.ended&&rest<=0) waterPrepEnd(vd,uid,"done");
+  else if(pp.ended&&pp.ended.reason==="done"&&rest>0) waterPrepReopen(vd,uid); }
 function waterPrepCarryCheck(){ if(state.viewingBackup) return; try{ const vd=activeDay(); if(waterPrepCarry(vd)) showToast("🧴 飲みきっていない準備した水を、今日に持ち越しました","#38bdf8"); }catch(_){} }
-function waterPrepStatus(vd,pp){ const e=pp.ended; if(!e) return ""; return e.reason==="carry"?`残り ${waterL(e.rest)} は ${mdLabel(e.to)} へ持ち越し`:`途中で終了（残り ${waterL(e.rest)}）`; }
+function waterPrepStatus(vd,pp){ const e=pp.ended; if(!e) return ""; if(e.reason==="done"){ const t=new Date(e.at); return `🎉 飲みきり（${hhmm(t.getHours(),t.getMinutes())}）`; } return e.reason==="carry"?`残り ${waterL(e.rest)} は ${mdLabel(e.to)} へ持ち越し`:`途中で終了（残り ${waterL(e.rest)}）`; }
 function waterPrepText(vd){ return waterPrepOf(vd).map(pp=>{ const dk=waterPrepDrank(vd,pp), st=waterPrepStatus(vd,pp); return `🧴 ${pp.label}${pp.carriedFrom?"（前の日から）":""} ${waterL(pp.ml)} → 飲んだ ${waterL(dk)}（${Math.round(dk/pp.ml*100)}%）・${st||`残り ${waterL(waterPrepRest(vd,pp))}`}`; }).join("・"); }
 // 普通の飲水画面（モード画面・日記）に出す：準備した水ごとに残りと「🧴 100ml 飲んだ」
 function waterPrepRows(vd,accent){ const P=waterPrepOf(vd).filter(waterPrepOpen); if(!P.length) return null; const box=div({style:{margin:"6px 0 2px"}}); box.setAttribute('data-waterpreprows','1');
