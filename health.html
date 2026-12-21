@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.143"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.144"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -1681,6 +1681,7 @@ function followActiveDay(){
 }
 // #root の外に出す全画面のお知らせの見回り（描画の最後。モードの全画面のときも・v15.122）
 function overlayChecks(){
+  try{ waterPrepCarryCheck(); }catch(_){}   // 🧴 準備した水の持ち越し（v15.144）
   try{ nightGateCheck(); }catch(_){}        // 🌙 寝支度の時間のお知らせ
   try{ ctGateCheck(); }catch(_){}           // 🔁 定期ルーティンのお知らせ（v15.120）
   try{ drinkWhyReflectCheck(); }catch(_){}  // 🍶 飲みモードのあとの振り返り（v15.122）
@@ -3923,7 +3924,7 @@ function waterPrepDrank(vd,pp){ return waterLogOf(vd).filter(x=>x.prepUid===pp.u
 function waterPrepRest(vd,pp){ return Math.max(0,pp.ml-waterPrepDrank(vd,pp)); }
 function waterTagPrep(vd,euid,puid){ setDaily(vd,{waterLog:waterLogOf(vd).map(x=>x.uid===euid?{...x,prepUid:puid}:x)}); }
 // その場で準備した水から飲んだ（100ml）
-function waterPrepDrink(vd,uid,ml){ const pp=waterPrepOf(vd).find(x=>x.uid===uid); if(!pp) return 0; const d=Math.min(ml||100,waterPrepRest(vd,pp)); if(d<=0) return 0;
+function waterPrepDrink(vd,uid,ml){ const pp=waterPrepOf(vd).find(x=>x.uid===uid); if(!pp||!waterPrepOpen(pp)) return 0; const d=Math.min(ml||100,waterPrepRest(vd,pp)); if(d<=0) return 0;
   const e=waterAdd(vd,d,{label:pp.label}); waterTagPrep(vd,e.uid,uid); return d; }
 // 残りを入れる：前の残りとの差を、今回飲んだ分として1件足す（減っていなければ、新しい分から減らす）
 function waterPrepSetRest(vd,uid,rest){
@@ -3935,18 +3936,36 @@ function waterPrepSetRest(vd,uid,rest){
   else if(delta<0){ let back=-delta; [...waterLogOf(vd).filter(x=>x.prepUid===uid)].sort((a,b)=>b.t-a.t||b.uid-a.uid).forEach(x=>{ if(back<=0) return;
       if(x.ml>back){ const dd=getDaily(vd); setDaily(vd,{waterLog:waterLogOf(vd).map(y=>y.uid===x.uid?{...y,ml:y.ml-back}:y),water:waterSetTot(waterTotMl(dd)-back)}); back=0; } else { back-=x.ml; waterRemove(vd,x.uid); } }); }
   setDaily(vd,{waterPrep:waterPrepOf(vd).map(x=>x.uid===uid?{...x,restAt:new Date().toISOString()}:x)}); }
-function waterPrepText(vd){ return waterPrepOf(vd).map(pp=>{ const dk=waterPrepDrank(vd,pp); return `🧴 ${pp.label} ${waterL(pp.ml)} → 飲んだ ${waterL(dk)}（${Math.round(dk/pp.ml*100)}%）・残り ${waterL(waterPrepRest(vd,pp))}`; }).join("・"); }
+// 🏁 途中で終了・🌅 翌日へ持ち越し（v15.144）：pp.ended＝{at, reason:'stop'|'carry', rest:そのときの残り, to?:持ち越した日}。終わった準備した水からは飲めない
+function waterPrepOpen(pp){ return !!pp&&!pp.ended; }
+function waterPrepEnd(vd,uid,reason,extra){ setDaily(vd,{waterPrep:waterPrepOf(vd).map(x=>x.uid===uid?{...x,ended:{at:new Date().toISOString(),reason:reason||"stop",rest:waterPrepRest(vd,x),...(extra||{})}}:x)}); }
+function waterPrepReopen(vd,uid){ setDaily(vd,{waterPrep:waterPrepOf(vd).map(x=>{ if(x.uid!==uid) return x; const y={...x}; delete y.ended; return y; })}); }
+// 起きて新しい日になったら、前の日に飲みきっていない準備した水を、残りの量でその日に持ち越す（1回だけ）
+function waterPrepCarry(vd){
+  const d=getDaily(vd); if(d.wakeTime==null) return 0; const pd=addDays(vd,-1); let n=0;
+  waterPrepOf(pd).forEach(pp=>{ if(!waterPrepOpen(pp)) return; const rest=waterPrepRest(pd,pp); if(rest<=0) return;
+    if(waterPrepOf(vd).some(x=>x.carriedFrom&&x.carriedFrom.uid===pp.uid)) return;
+    const L=[...waterPrepOf(vd)]; let uid=Date.now(); while(L.some(x=>x.uid===uid)) uid++;
+    L.push({uid,ml:rest,label:pp.label,t:Math.round(d.wakeTime*60),carriedFrom:{ds:pd,uid:pp.uid,ml:pp.ml}}); setDaily(vd,{waterPrep:L});
+    waterPrepEnd(pd,pp.uid,"carry",{to:vd}); n++; });
+  return n; }
+function waterPrepCarryCheck(){ if(state.viewingBackup) return; try{ const vd=activeDay(); if(waterPrepCarry(vd)) showToast("🧴 飲みきっていない準備した水を、今日に持ち越しました","#38bdf8"); }catch(_){} }
+function waterPrepStatus(vd,pp){ const e=pp.ended; if(!e) return ""; return e.reason==="carry"?`残り ${waterL(e.rest)} は ${mdLabel(e.to)} へ持ち越し`:`途中で終了（残り ${waterL(e.rest)}）`; }
+function waterPrepText(vd){ return waterPrepOf(vd).map(pp=>{ const dk=waterPrepDrank(vd,pp), st=waterPrepStatus(vd,pp); return `🧴 ${pp.label}${pp.carriedFrom?"（前の日から）":""} ${waterL(pp.ml)} → 飲んだ ${waterL(dk)}（${Math.round(dk/pp.ml*100)}%）・${st||`残り ${waterL(waterPrepRest(vd,pp))}`}`; }).join("・"); }
 // 普通の飲水画面（モード画面・日記）に出す：準備した水ごとに残りと「🧴 100ml 飲んだ」
-function waterPrepRows(vd,accent){ const P=waterPrepOf(vd); if(!P.length) return null; const box=div({style:{margin:"6px 0 2px"}}); box.setAttribute('data-waterpreprows','1');
+function waterPrepRows(vd,accent){ const P=waterPrepOf(vd).filter(waterPrepOpen); if(!P.length) return null; const box=div({style:{margin:"6px 0 2px"}}); box.setAttribute('data-waterpreprows','1');
   P.forEach(pp=>{ const dk=waterPrepDrank(vd,pp), rest=waterPrepRest(vd,pp), pc=Math.round(dk/pp.ml*100);
     const r=div({style:{display:"flex",alignItems:"center",gap:"6px",padding:"4px 0"}}); r.setAttribute('data-waterpreprow',String(pp.uid));
     const lw=div({style:{flex:1,minWidth:0}});
-    lw.appendChild(div({style:{fontSize:"11px",color:"#cbd5e1",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}},`🧴 ${pp.label}　残り ${waterL(rest)} / ${waterL(pp.ml)}（飲んだ ${pc}%）`));
+    lw.appendChild(div({style:{fontSize:"11px",color:"#cbd5e1",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}},`🧴 ${pp.label}${pp.carriedFrom?"（前の日から）":""}　残り ${waterL(rest)} / ${waterL(pp.ml)}（飲んだ ${pc}%）`));
     const bar=div({style:{height:"4px",borderRadius:"2px",background:"#1e293b",overflow:"hidden",marginTop:"2px"}}); bar.appendChild(div({style:{height:"100%",width:`${pc}%`,background:accent||"#38bdf8"}})); lw.appendChild(bar);
     r.appendChild(lw);
     const b=btn({style:{flexShrink:0,padding:"5px 9px",borderRadius:"7px",border:`1px solid ${rest>0?(accent||"#38bdf8"):"#334155"}`,background:rest>0?(accent||"#38bdf8")+"22":"transparent",color:rest>0?(accent||"#38bdf8"):"#475569",fontSize:"11px",fontWeight:700,cursor:rest>0?"pointer":"default",fontFamily:"inherit"}},"🧴 100ml 飲んだ");
     b.setAttribute('data-waterprepdrink',String(pp.uid)); if(rest>0) b.addEventListener('click',()=>{ const d=waterPrepDrink(vd,pp.uid,100); showToast(`🧴 ${pp.label}から ${d}ml（残り ${waterL(waterPrepRest(vd,pp))}）`,"#38bdf8"); render(); });
-    r.appendChild(b); box.appendChild(r); });
+    r.appendChild(b);
+    const eb=btn({style:{flexShrink:0,padding:"5px 7px",borderRadius:"7px",border:"1px solid #334155",background:"transparent",color:"#94a3b8",fontSize:"11px",cursor:"pointer",fontFamily:"inherit"}},"🏁 終了");   // 途中で終了（v15.144）
+    eb.setAttribute('data-waterprepend',String(pp.uid)); eb.addEventListener('click',()=>{ if(rest>0&&!confirm(`「${pp.label}」を途中で終了しますか？（残り ${waterL(rest)} は飲まなかった分として残します。あとで再開もできます）`)) return; waterPrepEnd(vd,pp.uid,"stop"); showToast(`🏁 ${pp.label}を終了しました`); render(); });
+    r.appendChild(eb); box.appendChild(r); });
   return box; }
 // 3つのボタン：🕘 あとで ／ 🧴 準備した水 ／ 📋 明細
 function waterNavRow(vd){ const row=div({style:{display:"flex",gap:"5px",marginTop:"6px"}}); row.setAttribute('data-waternav','1');
@@ -3974,6 +3993,12 @@ function renderWaterModal(){
       box.appendChild(div({style:{display:"flex",alignItems:"center",gap:"6px",marginBottom:"4px"}},[span({style:{flex:1,fontSize:"13px",fontWeight:700,color:"#e2e8f0"}},`🧴 ${pp.label}　${waterL(pp.ml)}（${waterFmtT(pp.t)} に準備）`),
         (()=>{ const x=btn({style:{flexShrink:0,padding:"2px 8px",borderRadius:"6px",border:"1px solid #7f1d1d",background:"transparent",color:"#f87171",fontSize:"11px",cursor:"pointer",fontFamily:"inherit"}},"×"); x.setAttribute('data-waterprepdel',String(pp.uid)); x.addEventListener('click',()=>{ if(confirm(`「${pp.label}」を消しますか？（飲んだ量の記録も消えます）`)){ waterPrepRemove(vd,pp.uid); render(); } }); return x; })()]));
       const restNow=waterPrepRest(vd,pp);
+      if(pp.carriedFrom) box.appendChild(div({style:{fontSize:"10px",color:"#a5b4fc",marginBottom:"4px"}},`🌅 ${mdLabel(pp.carriedFrom.ds)} の残りを持ち越し（元は ${waterL(pp.carriedFrom.ml)}）`));
+      if(pp.ended){ const pc=Math.round(dk/pp.ml*100);
+        box.appendChild(div({style:{fontSize:"12px",color:"#94a3b8",marginBottom:"6px"}},`飲んだ ${waterL(dk)}（${pc}%）・${waterPrepStatus(vd,pp)}`));
+        if(pp.ended.reason==="stop"){ const ro=btn({style:{width:"100%",padding:"7px",border:"1px solid #334155",borderRadius:"8px",fontSize:"12px",cursor:"pointer",fontFamily:"inherit",background:"transparent",color:"#94a3b8"}},"↩ 終了を取り消す（続きを飲む）");
+          ro.setAttribute('data-waterprepreopen',String(pp.uid)); ro.addEventListener('click',()=>{ waterPrepReopen(vd,pp.uid); render(); }); box.appendChild(ro); }
+        m.appendChild(box); return; }
       if(dk>0){ const pc=Math.round(dk/pp.ml*100);
         box.appendChild(div({style:{fontSize:"12px",color:"#86efac",marginBottom:"4px"}},`飲んだ ${waterL(dk)}（${pc}%・${waterLogOf(vd).filter(x=>x.prepUid===pp.uid).length}回）・残り ${waterL(restNow)}`));
         const bar=div({style:{height:"6px",borderRadius:"3px",background:"#1e293b",overflow:"hidden",marginBottom:"6px"}}); bar.appendChild(div({style:{height:"100%",width:`${pc}%`,background:"#38bdf8"}})); box.appendChild(bar); }
@@ -3982,7 +4007,10 @@ function renderWaterModal(){
       box.appendChild(step(()=>W.rest[pp.uid],v=>{ W.rest[pp.uid]=Math.min(pp.ml,v); },`waterrest-${pp.uid}`));
       const go=btn({style:{width:"100%",padding:"8px",border:"none",borderRadius:"8px",fontSize:"12px",fontWeight:700,cursor:"pointer",fontFamily:"inherit",background:"#0ea5e9",color:"#fff"}},(restNow-W.rest[pp.uid])>=0?`残り ${W.rest[pp.uid]}ml → 今回 ${restNow-W.rest[pp.uid]}ml 飲んだを記録`:`残り ${W.rest[pp.uid]}ml に直す（${W.rest[pp.uid]-restNow}ml 戻す）`);
       go.setAttribute('data-waterrestgo',String(pp.uid)); go.addEventListener('click',()=>{ const d=restNow-W.rest[pp.uid]; waterPrepSetRest(vd,pp.uid,W.rest[pp.uid]); delete W.rest[pp.uid]; showToast(d>=0?`🧴 ${pp.label}：今回 ${waterL(d)}（残り ${waterL(waterPrepRest(vd,pp))}）`:`🧴 ${pp.label}：残りを直しました`,"#38bdf8"); render(); });
-      box.appendChild(go); m.appendChild(box); });
+      box.appendChild(go);
+      const eb=btn({style:{width:"100%",marginTop:"6px",padding:"7px",border:"1px solid #334155",borderRadius:"8px",fontSize:"12px",cursor:"pointer",fontFamily:"inherit",background:"transparent",color:"#94a3b8"}},`🏁 途中で終了（残り ${waterL(restNow)} は飲まなかった分に）`);
+      eb.setAttribute('data-waterprependtab',String(pp.uid)); eb.addEventListener('click',()=>{ waterPrepEnd(vd,pp.uid,"stop"); showToast(`🏁 ${pp.label}を終了しました`); render(); });
+      box.appendChild(eb); m.appendChild(box); });
     // 新しく準備した
     const nb=div({style:{padding:"9px 10px",borderRadius:"10px",border:"1px dashed #334155",marginBottom:"10px"}});
     nb.appendChild(div({style:{fontSize:"12px",fontWeight:700,color:"#cbd5e1",marginBottom:"6px"}},"＋ 水を準備した（ボトルなど）"));
@@ -4052,7 +4080,7 @@ function renderWaterModal(){
 function waterWorkAskCard(vd){
   if(vd!==todayStr()&&vd!==activeDay()) return null; const ws=waterWorkSpan(vd); if(!ws) return null; const d=getDaily(vd); if(d.waterWorkAsk) return null;
   const now=waterNowMin(vd); if(now<ws.e||now>ws.e+360) return null;
-  { const pp=waterPrepOf(vd).find(x=>x.t<ws.e&&!waterLogOf(vd).some(y=>y.prepUid===x.uid&&y.t>=ws.s)); if(pp){ const c=div({className:"card",style:{padding:"10px 12px",marginBottom:"10px",border:"1px solid #38bdf866",background:"#0ea5e90f"}}); c.setAttribute('data-waterworkask','1');
+  { const pp=waterPrepOf(vd).find(x=>waterPrepOpen(x)&&x.t<ws.e&&!waterLogOf(vd).some(y=>y.prepUid===x.uid&&y.t>=ws.s)); if(pp){ const c=div({className:"card",style:{padding:"10px 12px",marginBottom:"10px",border:"1px solid #38bdf866",background:"#0ea5e90f"}}); c.setAttribute('data-waterworkask','1');
       c.appendChild(div({style:{fontSize:"12px",fontWeight:700,color:"#7dd3fc",marginBottom:"6px"}},`🧴 ${pp.label}（${waterL(pp.ml)}）の残りは？`));
       const row=div({style:{display:"flex",gap:"6px"}}); const b1=btn({style:{flex:2,padding:"8px",borderRadius:"8px",border:"none",background:"#0ea5e9",color:"#fff",fontSize:"12px",fontWeight:700,cursor:"pointer",fontFamily:"inherit"}},"残りを入れる"); b1.setAttribute('data-waterworkask','prep'); b1.addEventListener('click',()=>openWaterModal(vd,"prep"));
       const b2=btn({style:{flex:1,padding:"8px",borderRadius:"8px",border:"1px solid #334155",background:"transparent",color:"#94a3b8",fontSize:"12px",cursor:"pointer",fontFamily:"inherit"}},"今日はなし"); b2.setAttribute('data-waterworkask','skip'); b2.addEventListener('click',()=>{ setDaily(vd,{waterWorkAsk:"skip"}); render(); });
