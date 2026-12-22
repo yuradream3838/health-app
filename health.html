@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.145"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.146"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -15757,7 +15757,14 @@ function uncheckCustomTodo(ct, vd){
 }
 // たまにやることの指定日dsでの時刻 {h,m}。時刻なしは null。
 // 曜日別の時間（さらに直で分けられる）があれば優先、なければ基本の timeH/timeM。
+// 動かしてきた回（moved）で、動かした先の日に時刻が決まっていない（曜日・直ごとの時刻が無い）ときは、元の日の時刻を使う（v15.146）
 function customTodoTimeFor(ct, ds){
+  const t=customTodoTimeForBase(ct,ds); if(t) return t;
+  const r=ct&&(state.todos[ds]||{})[ct.uid];
+  if(r&&r.moved&&r.movedFrom&&r.movedFrom!==ds){ try{ return customTodoTimeForBase(ct,r.movedFrom); }catch(_){} }
+  return null;
+}
+function customTodoTimeForBase(ct, ds){
   // その日だけの時刻上書き（最優先）
   const _r=(state.todos[ds]||{})[ct.uid];
   if(_r&&_r.timeOverride&&_r.timeOverride.timeH!=null){ const o=_r.timeOverride; return {h:o.timeH,m:o.timeM||0,eh:o.endH,em:o.endM,en:!!o.endNextDay,sn:!!o.startNextDay}; }
