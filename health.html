@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.146"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.147"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -12951,6 +12951,17 @@ function renderTaskList(key,title,subtitle,opts){
 }
 
 // ── 予定追加・編集モーダル ──
+// 予定の複製（v15.147）：開いている予定の中身を、新しい予定の下書きにする。
+// 繰り返しの予定はその日の1回分（単発）として写す（繰り返しにしたければ編集画面で選び直す）。
+// 🎯目標・🍺飲み予定・タスクとの結びつきは写さない（保存で元の目標や飲み予定の日付が動かないように）。
+function duplicateEventDraft(vd){
+  const day=state.editEventIsRepeat?vd:(state.newEvDate||state.editEventDate||vd);
+  state.editEventUid=null; state.editEventIsRepeat=false; state.editScope="all"; state.editEventDate=day;
+  state.newEvDate=day; if(state.newEvRepeat!=="none"){ state.newEvRepeat="none"; state.newEvEndDate=null; }
+  state.newEvGoalId=null; state.newEvNdId=null; state.newEvFromTask=null;
+  state.eventEditMode=true; render();
+  showToast("📄 複製しました。日付や時間を直して保存してください","#c4b5fd");
+}
 function renderAddEventModal(vd){
   const isEdit=state.editEventUid!=null;
   const isRepEdit=isEdit&&state.editEventIsRepeat;
@@ -12976,7 +12987,10 @@ function renderAddEventModal(vd){
         div({style:{fontSize:"17px",fontWeight:700,color:"#e2e8f0",wordBreak:"break-word"}},(isRepEdit?"🔁 ":"")+(state.newEvTitle||"(無題)"))
       ]),
       btn({style:{flexShrink:0,padding:"6px 12px",borderRadius:"8px",border:"1px solid #38bdf8",background:"#0ea5e918",color:"#38bdf8",fontSize:"12px",fontWeight:700,cursor:"pointer"},
-        onClick:()=>{state.eventEditMode=true;render();}},"✏️ 編集")
+        onClick:()=>{state.eventEditMode=true;render();}},"✏️ 編集"),
+      // 📄 複製（v15.147）：同じ内容の新しい予定として編集画面を開く。元の予定はそのまま
+      (()=>{ const b=btn({style:{flexShrink:0,padding:"6px 10px",borderRadius:"8px",border:"1px solid #a78bfa",background:"#8b5cf618",color:"#c4b5fd",fontSize:"12px",fontWeight:700,cursor:"pointer"},
+        onClick:()=>duplicateEventDraft(vd)},"📄 複製"); b.setAttribute('data-evdup','1'); return b; })()
     ]));
     // ✓ 実際に行った（情報画面の上部）。参照するだけの予定は実績に残さないので出さない
     if(state.newEvRefOnly) m.appendChild(div({style:{padding:"9px 11px",borderRadius:"8px",border:"1px solid #8b5cf655",background:"#8b5cf614",color:"#a78bfa",fontSize:"12px",fontWeight:600,marginBottom:"14px"}},
