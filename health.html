@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.147"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.148"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -12959,8 +12959,30 @@ function duplicateEventDraft(vd){
   state.editEventUid=null; state.editEventIsRepeat=false; state.editScope="all"; state.editEventDate=day;
   state.newEvDate=day; if(state.newEvRepeat!=="none"){ state.newEvRepeat="none"; state.newEvEndDate=null; }
   state.newEvGoalId=null; state.newEvNdId=null; state.newEvFromTask=null;
-  state.eventEditMode=true; render();
+  state.evDelAsk=null; state.eventEditMode=true; render();
   showToast("📄 複製しました。日付や時間を直して保存してください","#c4b5fd");
+}
+// 開いている予定を消す（編集画面の削除・情報画面の 🗑 削除（v15.148）で共通）。
+// 繰り返しは scope：this＝この日だけ／future＝この日以降／all＝すべて
+function deleteEventFromModal(vd,scope){
+  if(state.editEventIsRepeat){
+    const orig=(state.repeatEvents||[]).find(e=>e.uid===state.editEventUid);
+    if(orig){
+      pushUndo("予定を削除しました");
+      if(scope==="this"){ orig.exceptions=[...(orig.exceptions||[]),vd]; }
+      else if(scope==="future"){ orig.endDate=addDays(vd,-1); }
+      else { state.repeatEvents=state.repeatEvents.filter(e=>e.uid!==orig.uid); }
+    }
+    saveRepeatEvents();saveSchedule();
+  } else {
+    pushUndo("予定を削除しました");
+    const owner=state.editEventDate||vd;
+    state.schedule[owner]=(state.schedule[owner]||[]).filter(e=>e.uid!==state.editEventUid);
+    dropConnectPlanRef(state.editEventUid,owner);   // 🫂つながる予定の参照も片付ける
+    saveSchedule();
+  }
+  try{ alexaSyncPlan(true); }catch(_){}
+  state.evDelAsk=null; state.modal=null; render();
 }
 function renderAddEventModal(vd){
   const isEdit=state.editEventUid!=null;
@@ -12990,8 +13012,24 @@ function renderAddEventModal(vd){
         onClick:()=>{state.eventEditMode=true;render();}},"✏️ 編集"),
       // 📄 複製（v15.147）：同じ内容の新しい予定として編集画面を開く。元の予定はそのまま
       (()=>{ const b=btn({style:{flexShrink:0,padding:"6px 10px",borderRadius:"8px",border:"1px solid #a78bfa",background:"#8b5cf618",color:"#c4b5fd",fontSize:"12px",fontWeight:700,cursor:"pointer"},
-        onClick:()=>duplicateEventDraft(vd)},"📄 複製"); b.setAttribute('data-evdup','1'); return b; })()
+        onClick:()=>duplicateEventDraft(vd)},"📄 複製"); b.setAttribute('data-evdup','1'); return b; })(),
+      // 🗑 削除（v15.148）：単発は確認してから消す。繰り返しは下に「この日だけ／以降／すべて」を出す
+      (()=>{ const b=btn({style:{flexShrink:0,padding:"6px 10px",borderRadius:"8px",border:"1px solid #f8717188",background:"#ef444414",color:"#fca5a5",fontSize:"12px",fontWeight:700,cursor:"pointer"},
+        onClick:()=>{
+          if(isRepEdit){ const k=`${state.editEventUid}|${vd}`; state.evDelAsk=(state.evDelAsk===k)?null:k; render(); return; }
+          if(!confirm(`「${state.newEvTitle||"(無題)"}」を削除しますか？`)) return;
+          deleteEventFromModal(vd); showToast("🗑 予定を削除しました");
+        }},"🗑 削除"); b.setAttribute('data-evdel','1'); return b; })()
     ]));
+    if(isRepEdit && state.evDelAsk===`${state.editEventUid}|${vd}`){
+      const ob=(l,sc,col)=>{ const b=btn({style:{flex:1,padding:"8px 4px",borderRadius:"7px",border:`1px solid ${col}88`,background:col+"14",color:col,fontSize:"12px",fontWeight:700,cursor:"pointer"},
+        onClick:()=>{ if(sc==="all"&&!confirm("この繰り返し予定を全て削除しますか？")) return; deleteEventFromModal(vd,sc); showToast("🗑 予定を削除しました"); }},l); b.setAttribute('data-evdelscope',sc); return b; };
+      m.appendChild(div({style:{padding:"9px",borderRadius:"8px",border:"1px solid #f8717155",background:"#ef44440d",marginBottom:"12px"}},[
+        div({style:{fontSize:"11px",color:"#fca5a5",marginBottom:"7px"}},"🔁 繰り返しの予定です。どこまで削除しますか？"),
+        div({style:{display:"flex",gap:"6px"}},[ ob("この日だけ","this","#fca5a5"), ob("この日以降","future","#fb923c"), ob("すべて","all","#f87171"),
+          btn({style:{flex:1,padding:"8px 4px",borderRadius:"7px",border:"1px solid #334155",background:"transparent",color:"#94a3b8",fontSize:"12px",cursor:"pointer"},onClick:()=>{state.evDelAsk=null;render();}},"やめる") ])
+      ]));
+    }
     // ✓ 実際に行った（情報画面の上部）。参照するだけの予定は実績に残さないので出さない
     if(state.newEvRefOnly) m.appendChild(div({style:{padding:"9px 11px",borderRadius:"8px",border:"1px solid #8b5cf655",background:"#8b5cf614",color:"#a78bfa",fontSize:"12px",fontWeight:600,marginBottom:"14px"}},
       "👀 参照するだけの予定（実績には残しません。時間が過ぎるとグレーになります）"));
@@ -13295,25 +13333,8 @@ function renderAddEventModal(vd){
       }},"✓ 実際に行った（実績に反映）"));
     m.appendChild(btn({style:{width:"100%",padding:"7px",background:"transparent",border:"1px solid #334155",borderRadius:"8px",color:"#475569",cursor:"pointer",fontSize:"12px",marginBottom:"8px"},
       onClick:()=>{
-        if(isRepEdit){
-          const orig=(state.repeatEvents||[]).find(e=>e.uid===state.editEventUid);
-          const scope=state.editScope||"all";
-          if(orig){
-            if(scope==="all" && !confirm("この繰り返し予定を全て削除しますか？"))return;
-            pushUndo("予定を削除しました");
-            if(scope==="this"){ orig.exceptions=[...(orig.exceptions||[]),vd]; }
-            else if(scope==="future"){ orig.endDate=dayBefore(vd); }
-            else { state.repeatEvents=state.repeatEvents.filter(e=>e.uid!==orig.uid); }
-          }
-          saveRepeatEvents();saveSchedule();
-        } else {
-          pushUndo("予定を削除しました");
-          const owner=state.editEventDate||vd;
-          state.schedule[owner]=(state.schedule[owner]||[]).filter(e=>e.uid!==state.editEventUid);
-          dropConnectPlanRef(state.editEventUid,owner);   // 🫂つながる予定の参照も片付ける
-          saveSchedule();
-        }
-        state.modal=null;render();
+        if(isRepEdit){ const scope=state.editScope||"all"; if(scope==="all" && !confirm("この繰り返し予定を全て削除しますか？"))return; deleteEventFromModal(vd,scope); }
+        else deleteEventFromModal(vd);
       }},isRepEdit?"🗑 削除（上の範囲）":"この予定を削除"));
   }
 
