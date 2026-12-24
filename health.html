@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.149"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.150"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -13021,8 +13021,8 @@ function renderAddEventModal(vd){
     const dateStr=(state.newEvEndDate&&state.newEvEndDate>startD)?`${startD} 〜 ${state.newEvEndDate}`:startD;
     const timeStr=state.newEvAllDay?"終日":`${hhmm(state.newEvH,state.newEvM)}〜${hhmm(state.newEvEndH,state.newEvEndM)}${state.newEvEndNextDay?"（翌日）":""}`;
     // ヘッダー（タイトル＋右上に編集ボタン）
-    m.appendChild(div({style:{display:"flex",alignItems:"flex-start",gap:"8px",marginBottom:"12px"}},[
-      div({style:{flex:1,minWidth:0,display:"flex",alignItems:"center",gap:"7px"}},[
+    m.appendChild(div({style:{display:"flex",flexWrap:"wrap",alignItems:"flex-start",justifyContent:"flex-end",gap:"8px",marginBottom:"12px"}},[
+      div({style:{flex:"1 1 100%",minWidth:0,display:"flex",alignItems:"center",gap:"7px"}},[
         span({style:{width:"12px",height:"12px",borderRadius:"3px",background:c,flexShrink:0,display:"inline-block"}}),
         div({style:{fontSize:"17px",fontWeight:700,color:"#e2e8f0",wordBreak:"break-word"}},(isRepEdit?"🔁 ":"")+(state.newEvTitle||"(無題)"))
       ]),
@@ -16322,8 +16322,10 @@ function renderOccasional(vd){
         const ub=btn({style:{width:"22px",height:"22px",borderRadius:"6px",flexShrink:0,border:"2px solid #22c55e",background:"#22c55e",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"13px",color:"#fff",cursor:"pointer",padding:"0"},title:"完了を取り消す"},"✓");
         ub.addEventListener('click',(()=>{const c2={...ct};return()=>{ uncheckCustomTodo(c2,vd); };})());
         row.appendChild(ub);
+      } else if(running){
+        row._ctCtl=ctTimerControls(vd,ct);              // ✅ 完了＋⏸ 一時停止／▶ 再開 は名前の下に出す（v15.150）
       } else {
-        row.appendChild(ctTimerControls(vd,ct));        // ▶ 開始／⏸ 中断＋⏹ 終了／▶ 再開＋⏹ 終了
+        row.appendChild(ctTimerControls(vd,ct));        // ▶ 開始
       }
     } else if(active){
       const cb=btn({style:{width:"22px",height:"22px",borderRadius:"6px",flexShrink:0,border:`2px solid ${done?"#22c55e":(occ&&occ.snToday)?"#a78bfa":overdue?"#f97316":"#334155"}`,background:done?"#22c55e":"transparent",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"13px",color:"#fff"}},done?"✓":"");
@@ -16362,6 +16364,7 @@ function renderOccasional(vd){
       else if(rec.startTime){ lab.appendChild(div({style:{display:"flex",alignItems:"center",gap:"6px",flexWrap:"wrap",marginTop:"1px"}},[
         span({style:{fontSize:"10px",color:"#f97316",fontWeight:700}},`⏱ ${rec._carryFrom?"前日から":""}計測中（経過 ${fmtDur(ctElapsedMs(rec))}）`), ctStartChip(vd,ct,rec)])); }
     }
+    if(row._ctCtl){ row._ctCtl.style.marginTop="6px"; row._ctCtl.style.flexWrap="wrap"; lab.appendChild(row._ctCtl); }
     row.appendChild(lab);
     // 完了時刻（タップで編集：planCustomTodo の「完了時刻を編集」を開く）
     if(done){
