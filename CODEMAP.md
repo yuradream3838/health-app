@@ -220,6 +220,7 @@ CODEMAP-INDEX.md の `##` 見出しと同じ区切り。大まかな行の位置
 - **時刻の付け方**：`syncStampNow()` が前回のユニットと比べて、変わった所に今の時刻を付ける。保存のたびに `syncStampSoon()`（1.5秒後）
 - **送る**：`syncUpload()`。サーバの版が違えば 409 → `syncMergeFromServer()` で混ぜてから送り直す
 - **受け取る**：`syncCheckRemote()`（起動の4秒後・画面に戻ったとき・3分ごと）。この端末に未送信の変更があれば混ぜて送る、無ければ `syncApply()` で置き換える
+- **お知らせの記録の混ぜ方（v15.149）**：`daily.nightGate`／`daily.ctGate` は1ユニットのままだが、`syncMerge` では両方にあって違えば `syncGateUnion` で項目ごとに足し合わせる（足していくだけの記録なので）。全画面のお知らせは、同期ONなら `gateFreshOk()` でサーバを確かめてから出す（画面に戻った・開いた直後は `_gateHoldUntil` まで待ち、`syncCheckRemote` が終われば `gateReleaseHold()` → `overlayChecks()`）
 - 入力中やモーダル表示中は3分ごとの確認を次に回す（書きかけを消さないため）
 - 受け取ったあと（`syncMergeFromServer` / `syncApply`）は、**今日を見ていたときだけ**表示中の日を今日（`activeDay()`）に戻す。別の日を見ている・記録しているときは動かさない（v15.102。以前は動かしていて、昨日の食べたものの保存が今日に入る事故があった）
 - 食べたものの記録画面は受け取ったあと `foodRebase()` で中身を最新に合わせ直す（下の「書きかけを持つ画面」）
