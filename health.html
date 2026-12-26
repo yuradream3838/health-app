@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.153"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.154"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -9323,7 +9323,7 @@ function renderPlanCustomTodoModal(){
       m.appendChild(div({style:{fontSize:"10px",color:"#64748b",margin:"0 0 10px",lineHeight:1.5}},pc.moveMode==='rest'?"選んだ日を新しい起点にして、あとの回も同じ間隔でずらします（元の回は「移動済み」。過去の記録・それまでの周期はそのまま）。":"この回だけ別の日に動かします。次の回からは今までの日のままです。")); }
     // 数え直しが出ないときは、わけを書く（v15.153）
     if(ct&&!curRecM0.movedFrom&&!ctRecountOk(ct)) m.appendChild(div({style:{fontSize:"10px",color:"#64748b",margin:"-4px 0 10px",lineHeight:1.5},"data-ctrecountwhy":"1"},
-      ct.byShiftSchedule?"🔄 この日から数え直す は使えません（直ごとの定期ルーティンは、直と曜日で日が決まるため）。日付を変えると、この回だけ動きます。曜日を変えたいときは「⚙ すべての日を変える」から。"
+      ct.byShiftSchedule?"🔄 この日から数え直す は使えません（毎週の直ごとの定期ルーティンは、直と曜日で日が決まるため）。日付を変えると、この回だけ動きます。曜日を変えたいときは「⚙ すべての日を変える」から。"
         :"🔄 この日から数え直す は使えません。日付を変えると、この回だけ動きます。"));
     if(curRecM0.movedFrom){
       m.appendChild(div({style:{fontSize:"10px",color:"#a5b4fc",margin:"0 0 6px",fontWeight:600}},`↪ ${mdLabel(curRecM0.movedFrom)} から移動してきた回`));
@@ -15687,7 +15687,9 @@ function dueCustomTodos(ds){ return (state.customTodos||[]).filter(ct=>customTod
 // 「この日以降の周期」（reschedules・手動）を toDs から足す。toDs のほうが後なら、fromDs〜toDs の間に来る今までの周期の回は「移動済み」で外す。
 // 過去の記録・それまでの周期はそのまま。
 // 数え直しができる間隔（N日ごと・N週ごと〔曜日つきも〕）。毎月・直ごとはできない
-function ctRecountOk(ct){ return !!ct&&!ct.byShiftSchedule&&(ct.itype==="day"||ct.itype==="week"||ct.itype==="month"); }   // 毎月も数え直せる（v15.153：選んだ日の「日」が新しい毎月の日になる）
+function ctRecountOk(ct){ if(!ct) return false;
+  if(ct.byShiftSchedule||ct.shiftSchedule) return Math.max(1,ct.n||1)>=2;   // 直ごとでも「N週おき」なら、どの週から数えるかを数え直せる（v15.154）
+  return ct.itype==="day"||ct.itype==="week"||ct.itype==="month"; }   // 毎月も数え直せる（v15.153：選んだ日の「日」が新しい毎月の日になる）
 function recountCustomTodoFrom(uid, fromDs, toDs){
   const src=(state.customTodos||[]).find(c=>c.uid===uid); if(!src||!toDs||toDs===fromDs) return false;
   const eff=customTodoCfgFor(src,fromDs);
