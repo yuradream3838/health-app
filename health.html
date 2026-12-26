@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.150"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.151"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -14340,6 +14340,37 @@ function drinkNeedLabel(k){ const n=DRINK_NEEDS.find(x=>x.k===k); return n?`${n.
 function drinkWhyList(ds){ return getDaily(ds).drinkWhy||[]; }
 function addDrinkWhy(ds,rec){ setDaily(ds,{drinkWhy:[...drinkWhyList(ds),rec]}); }
 function setDrinkWhy(ds,uid,patch){ setDaily(ds,{drinkWhy:drinkWhyList(ds).map(x=>x.uid===uid?{...x,...patch}:x)}); }
+// 🌅 次の日の午前中の予定（v15.151）：飲む前に、明日の朝に何があるかを見ておく。
+// 勤務・予定・繰り返し・定期ルーティン・パターンのうち、明日の 0:00〜12:00 に始まるもの（今日の「翌」に始まるものも）と、明日の終日の予定
+function nextMorningItems(vd){
+  const tm=addDays(vd,1), out=[], hm=m=>fmtHM(m);
+  try{ const b=getPlanShiftBlock(tm); if(b){ const sp=shiftBlockSpan(b); if(sp.s<720) out.push({s:sp.s,label:`🏭 ${b.ovLabel||b.label||"勤務"}`,when:`${hm(sp.s)}〜${hm(sp.e%1440)}`}); } }catch(_){}
+  try{ bulkShiftItems(tm).forEach(x=>{ if(x.s<720) out.push({s:x.s,label:x.label,when:x.when}); }); }catch(_){}
+  try{ bulkShiftItems(vd).forEach(x=>{ if(x.s>=1440&&x.s<2160) out.push({s:x.s-1440,label:x.label,when:`${hm(x.s-1440)}${x.e!=null?`〜${hm(x.e-1440)}`:""}`}); }); }catch(_){}
+  const allDay=[...(state.schedule[tm]||[]).filter(e=>e.allDay),...(state.repeatEvents||[]).filter(e=>e.allDay&&repeatMatches(e,tm))].map(e=>({s:-1,label:`📅 ${e.title||"予定"}`,when:"終日"}));
+  return {ds:tm,items:[...allDay,...out.sort((a,b)=>a.s-b.s)]};
+}
+function drinkNextMorningPopup(vd,done){
+  const old=document.getElementById('drinkwhy-next'); if(old) old.remove();
+  const {ds,items}=nextMorningItems(vd), d=parseDS(ds), wd="日月火水木金土"[d.getDay()];
+  const bg=document.createElement('div'); bg.id='drinkwhy-next';
+  bg.style.cssText="position:fixed;inset:0;z-index:10001;background:#000000cc;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box";
+  const m=document.createElement('div'); m.style.cssText="width:100%;max-width:420px;background:#0f172a;border:1px solid #38bdf888;border-radius:14px;padding:16px;color:#e2e8f0;font-family:inherit;max-height:92vh;overflow-y:auto";
+  const h=(css,t)=>{ const e=document.createElement('div'); e.style.cssText=css; e.textContent=t; return e; };
+  m.appendChild(h("font-size:16px;font-weight:800;color:#7dd3fc;margin-bottom:4px",`🌅 明日（${d.getMonth()+1}/${d.getDate()} ${wd}）の午前中の予定`));
+  m.appendChild(h("font-size:11px;color:#94a3b8;margin-bottom:10px;line-height:1.6","飲む前に、明日の朝を確かめておきましょう。"));
+  if(!items.length) m.appendChild(h("font-size:13px;color:#cbd5e1;padding:10px;border:1px dashed #334155;border-radius:8px;margin-bottom:12px;text-align:center","午前中の予定はありません"));
+  else { const list=document.createElement('div'); list.style.cssText="margin-bottom:12px"; list.setAttribute('data-nextmorning','1');
+    items.forEach(x=>{ const r=document.createElement('div'); r.style.cssText="display:flex;gap:10px;padding:7px 4px;border-bottom:1px solid #1e293b;font-size:13px";
+      const t=document.createElement('span'); t.style.cssText="flex-shrink:0;min-width:92px;color:#7dd3fc;font-weight:700"; t.textContent=x.when;
+      const l=document.createElement('span'); l.style.cssText="flex:1;min-width:0;word-break:break-word"; l.textContent=x.label;
+      r.appendChild(t); r.appendChild(l); list.appendChild(r); });
+    m.appendChild(list); }
+  const ok=document.createElement('button'); ok.textContent="OK"; ok.setAttribute('data-nextmorningok','1');
+  ok.style.cssText="width:100%;padding:12px;border-radius:10px;border:none;font-size:14px;font-weight:800;font-family:inherit;cursor:pointer;background:linear-gradient(135deg,#0ea5e9,#6366f1);color:#fff";
+  ok.addEventListener('click',()=>{ bg.remove(); if(done) done(); });
+  m.appendChild(ok); bg.appendChild(m); document.body.appendChild(bg);
+}
 // 入る前の画面（#drinkwhy-gate）
 function drinkWhyGate(key,proceed){
   const old=document.getElementById('drinkwhy-gate'); if(old) old.remove();
@@ -14367,7 +14398,7 @@ function drinkWhyGate(key,proceed){
   ta.addEventListener('input',e=>{ text=e.target.value; refresh(); }); m.appendChild(ta);
   if(last) m.appendChild(h('div',"font-size:10px;color:#64748b;margin-bottom:8px",`さっき（${hhmm(new Date(last.t).getHours(),new Date(last.t).getMinutes())}）書いたものを入れてあります。変わっていれば直してください。`));
   go.textContent=`${d.icon||"🍶"} 書いて${d.label}モードに入る`; go.setAttribute('data-drinkwhy','go');
-  go.addEventListener('click',()=>{ if(go.disabled) return; addDrinkWhy(vd,{uid:Date.now(),t:new Date().toISOString(),mode:key,needs:[...sel],text:text.trim(),action:'drink'}); bg.remove(); proceed(); });
+  go.addEventListener('click',()=>{ if(go.disabled) return; addDrinkWhy(vd,{uid:Date.now(),t:new Date().toISOString(),mode:key,needs:[...sel],text:text.trim(),action:'drink'}); bg.remove(); drinkNextMorningPopup(vd,proceed); });
   refresh(); m.appendChild(go);
   const stay=h('button',"width:100%;padding:11px;margin-bottom:8px;border-radius:10px;border:1px solid #22c55e;background:#22c55e18;color:#4ade80;font-size:13px;font-weight:800;font-family:inherit;cursor:pointer","🙅 やめておく（踏みとどまった）");
   stay.setAttribute('data-drinkwhy','stay');
@@ -14390,7 +14421,7 @@ function drinkWhyReflectCheck(){
   if(!_storageLoaded) return;
   const el=document.getElementById('drinkwhy-reflect'); let due=null; try{ due=drinkWhyReflectDue(); }catch(_){}
   if(!due){ if(el) el.remove(); return; } if(el) return;
-  if(['night-gate','ct-gate','lock-gate','drinkwhy-gate'].some(id=>document.getElementById(id))) return;
+  if(['night-gate','ct-gate','lock-gate','drinkwhy-gate','drinkwhy-next'].some(id=>document.getElementById(id))) return;
   const {ds,x}=due, d=lifeModeDef(x.mode)||{label:"飲み",icon:"🍶"};
   const bg=document.createElement('div'); bg.id='drinkwhy-reflect';
   bg.style.cssText="position:fixed;inset:0;z-index:10001;background:#000000aa;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box";
