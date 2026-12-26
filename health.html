@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.154"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.155"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -9311,7 +9311,7 @@ function renderPlanCustomTodoModal(){
   { const curRecM0=(state.todos[vd]||{})[pc.uid]||{};
     const di=document.createElement('input'); di.type='date'; di.value=addDays(pc.moveTo,ctDOff);
     di.style.cssText="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#e2e8f0;font-size:14px;color-scheme:dark;font-family:inherit;box-sizing:border-box;margin-bottom:"+(curRecM0.movedFrom?"6px":"10px");
-    di.addEventListener('change',e=>{ if(e.target.value) pc.moveTo=addDays(e.target.value,-ctDOff); });
+    di.addEventListener('change',e=>{ if(e.target.value){ pc.moveTo=addDays(e.target.value,-ctDOff); if(pc.moveMode==='rest'&&ctIsShiftSched(ct)) render(); } });   // 数え直しの見込みを描き直す（v15.155）
     m.appendChild(di);
     // 🔄 この回だけ動かす／この日から数え直す（あとの回も全部ずらす）（v15.124）
     if(ct&&ctRecountOk(ct)&&!curRecM0.movedFrom){ if(!pc.moveMode) pc.moveMode='one';
@@ -9320,6 +9320,15 @@ function renderPlanCustomTodoModal(){
         b.setAttribute('data-ctmovemode',v); b.addEventListener('click',()=>{ pc.moveMode=v; render(); }); return b; };
       row.appendChild(mk('one',"この回だけ動かす")); row.appendChild(mk('rest',"🔄 この日から数え直す"));
       m.appendChild(row);
+      if(pc.moveMode==='rest'&&ctIsShiftSched(ct)){
+        const wd="日月火水木金土", fmt=x=>{ const d=parseDS(x.ds); return `${d.getMonth()+1}/${d.getDate()}(${wd[d.getDay()]})${x.t?` ${hhmm(x.t.h,x.t.m||0)}`:""}`; };
+        const to=pc.moveTo&&pc.moveTo!==vd?addDays(pc.moveTo,ctDOff):null;
+        const box=div({style:{fontSize:"11px",color:"#cbd5e1",margin:"0 0 10px",lineHeight:1.6,padding:"8px 10px",border:"1px solid #38bdf844",borderRadius:"8px",background:"#0ea5e90d"}}); box.setAttribute('data-ctrecountpreview','1');
+        box.appendChild(div({},"直ごとの定期ルーティンは、選んだ日の**週**から数え直します。曜日と時間は、その日の直（1直・2直など）の設定のまま入ります。その週のどの日を選んでも同じです。".replace(/\*\*/g,"")));
+        if(to){ const pv=ctRecountPreview(ct,vd,addDays(to,-ctDOff),3); box.appendChild(div({style:{marginTop:"4px",color:"#7dd3fc",fontWeight:700}},pv.length?`→ 次の回：${pv.map(fmt).join("・")}`:"→ この先の回が見つかりません（直と曜日の設定を見直してください）")); }
+        else box.appendChild(div({style:{marginTop:"4px",color:"#64748b"}},"↑ 日付を、数え直したい週のどこかの日に変えてください。"));
+        m.appendChild(box);
+      } else
       m.appendChild(div({style:{fontSize:"10px",color:"#64748b",margin:"0 0 10px",lineHeight:1.5}},pc.moveMode==='rest'?"選んだ日を新しい起点にして、あとの回も同じ間隔でずらします（元の回は「移動済み」。過去の記録・それまでの周期はそのまま）。":"この回だけ別の日に動かします。次の回からは今までの日のままです。")); }
     // 数え直しが出ないときは、わけを書く（v15.153）
     if(ct&&!curRecM0.movedFrom&&!ctRecountOk(ct)) m.appendChild(div({style:{fontSize:"10px",color:"#64748b",margin:"-4px 0 10px",lineHeight:1.5},"data-ctrecountwhy":"1"},
@@ -9362,7 +9371,9 @@ function renderPlanCustomTodoModal(){
         if(timeChanged||hadTimeOv) cur.timeOverride={timeH:pc.ov.timeH,timeM:pc.ov.timeM||0,endH:pc.ov.endH,endM:pc.ov.endM,startNextDay:!!pc.ov.startNextDay,endNextDay:!!pc.ov.endNextDay}; }
       setTodo(vd,pc.uid,cur);
       const moveTo=pc.moveTo;
-      if(moveTo && moveTo!==vd && pc.moveMode==='rest' && ct && ctRecountOk(ct)){ pushUndo("定期ルーティンを数え直しました"); recountCustomTodoFrom(pc.uid, vd, moveTo); state.modal=null; showToast(`🔄 ${mdLabel(addDays(moveTo,pc.dOff||0))} から数え直しました（あとの回もずれます）`); render(); }
+      if(moveTo && moveTo!==vd && pc.moveMode==='rest' && ct && ctRecountOk(ct)){ pushUndo("定期ルーティンを数え直しました"); const _pv=ctIsShiftSched(ct)?ctRecountPreview(ct,vd,moveTo,1):null; recountCustomTodoFrom(pc.uid, vd, moveTo); state.modal=null;
+        if(_pv){ const x=_pv[0], d=x&&parseDS(x.ds); showToast(`🔄 ${mdLabel(ctRecountFrom(ct,vd,moveTo))} の週から数え直しました${x?`（次は ${d.getMonth()+1}/${d.getDate()}(${"日月火水木金土"[d.getDay()]})${x.t?` ${hhmm(x.t.h,x.t.m||0)}`:""}）`:""}`); }
+        else showToast(`🔄 ${mdLabel(addDays(moveTo,pc.dOff||0))} から数え直しました（あとの回もずれます）`); render(); }
       else if(moveTo && moveTo!==vd){
         // 移動先の日にもともと回があると、1日1回までなので1つにまとまる（動かした回が消えたように見える）→ 先に確かめる（v15.135）
         if(ct){ const tr=(state.todos[moveTo]||{})[pc.uid]||{}; let own=false; try{ own=!tr.moved&&!tr.excluded&&customTodoDue({...ct},moveTo); }catch(_){}
@@ -15690,8 +15701,26 @@ function dueCustomTodos(ds){ return (state.customTodos||[]).filter(ct=>customTod
 function ctRecountOk(ct){ if(!ct) return false;
   if(ct.byShiftSchedule||ct.shiftSchedule) return Math.max(1,ct.n||1)>=2;   // 直ごとでも「N週おき」なら、どの週から数えるかを数え直せる（v15.154）
   return ct.itype==="day"||ct.itype==="week"||ct.itype==="month"; }   // 毎月も数え直せる（v15.153：選んだ日の「日」が新しい毎月の日になる）
+// 直ごと（N週おき）の数え直しは「週」から数える（v15.155）：選んだ日の週の月曜からを新しい起点にし、
+// その週・それ以降の回の曜日と時刻は、その日の直の設定に従う（選んだ日そのものに臨時の回は作らない）。
+// 月曜が元の回の日以前になるときは、元の回の次の日から
+function ctIsShiftSched(ct){ return !!(ct&&(ct.byShiftSchedule||ct.shiftSchedule)); }
+function ctRecountFrom(ct,fromDs,toDs){
+  if(!ctIsShiftSched(ct)) return toDs;
+  const d=parseDS(toDs); d.setDate(d.getDate()-((d.getDay()+6)%7)); const mon=fmtDS(d);
+  return mon>fromDs?mon:(toDs>fromDs?addDays(fromDs,1):toDs);
+}
+// 数え直したあとの回の見込み（保存の前に見せる）：[{ds,t:{h,m}|null}]
+function ctRecountPreview(ct,fromDs,toDs,k){
+  const from=ctRecountFrom(ct,fromDs,toDs), eff=customTodoCfgFor(ct,fromDs);
+  const clone={...ct,reschedules:[...(ct.reschedules||[]).filter(r=>!(r.from>=from)),{from,itype:eff.itype,n:Math.max(1,eff.n||1),weekdays:Array.isArray(eff.weekdays)?[...eff.weekdays]:[],shifts:Array.isArray(eff.shifts)?[...eff.shifts]:[],manual:true}]};
+  const out=[]; let d=from;
+  for(let i=0;i<400&&out.length<(k||3);i++){ if(customTodoDue(clone,d)&&!((state.todos[d]||{})[ct.uid]||{}).moved){ let t=null; try{ t=customTodoTimeForBase(clone,d); }catch(_){} out.push({ds:d,t}); } d=addDays(d,1); }
+  return out;
+}
 function recountCustomTodoFrom(uid, fromDs, toDs){
   const src=(state.customTodos||[]).find(c=>c.uid===uid); if(!src||!toDs||toDs===fromDs) return false;
+  const isShift=ctIsShiftSched(src); toDs=ctRecountFrom(src,fromDs,toDs);
   const eff=customTodoCfgFor(src,fromDs);
   if(toDs>fromDs){ let d=fromDs;
     for(let i=0;i<400&&d<toDs;i++){ const rec=(state.todos[d]||{})[uid]||{};
@@ -15704,10 +15733,11 @@ function recountCustomTodoFrom(uid, fromDs, toDs){
   // toDs の回は、新しい起点でふつうに該当する（臨時の回は作らない）。前に移動先にしていた臨時の回があれば外す
   const tr={...((state.todos[toDs]||{})[uid]||{})}; if(tr.excluded&&!tr.checked){ delete tr.excluded; delete tr.movedTo; setTodo(toDs,uid,tr); }
   // 元の回で計測を始めていた（まだ済んでいない）なら、その記録を選んだ日の回へ動かす（v15.134）
-  { const fr=(state.todos[fromDs]||{})[uid]||{}; const run=ctTakeRunFields(fr); if((run.startTime||run.segs)&&!fr.checked){ const src={...fr}; CT_REC_RUN_KEYS.forEach(k=>delete src[k]); setTodo(fromDs,uid,src);
-      setTodo(toDs,uid,{...((state.todos[toDs]||{})[uid]||{}),...run}); } }
+  { const fr=(state.todos[fromDs]||{})[uid]||{}; const run=ctTakeRunFields(fr); if((run.startTime||run.segs)&&!fr.checked){ const src2={...fr}; CT_REC_RUN_KEYS.forEach(k=>delete src2[k]); setTodo(fromDs,uid,src2);
+      let to2=toDs; if(isShift){ let d=toDs; for(let i=0;i<60;i++){ if(customTodoDue(src,d)){ to2=d; break; } d=addDays(d,1); } }
+      setTodo(to2,uid,{...((state.todos[to2]||{})[uid]||{}),...run}); } }
   // 曜日つきの「N週ごと」で、選んだ日がその曜日でないときは、選んだ日にも1回だけ臨時の回を作る（次からは数え直した週のその曜日）
-  if(!customTodoDue(src,toDs)){ const r2={...((state.todos[toDs]||{})[uid]||{})}; setTodo(toDs,uid,{...r2,moved:true,excluded:false,checked:false,time:null,movedFrom:fromDs});
+  if(!isShift&&!customTodoDue(src,toDs)){ const r2={...((state.todos[toDs]||{})[uid]||{})}; setTodo(toDs,uid,{...r2,moved:true,excluded:false,checked:false,time:null,movedFrom:fromDs});
     // その週の残り（日曜まで）に来る回は外す（その週の分は選んだ日の1回だけ。次は数え直した間隔のあと）
     let d=addDays(toDs,1); for(let i=0;i<6&&parseDS(d).getDay()!==1;i++){ const rr=(state.todos[d]||{})[uid]||{}; if(!rr.checked&&!rr.moved&&customTodoDue(src,d)) setTodo(d,uid,{...rr,excluded:true,checked:false,time:null,movedTo:toDs}); d=addDays(d,1); } }
   return true;
