@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.151"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.152"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -14350,7 +14350,7 @@ function nextMorningItems(vd){
   const allDay=[...(state.schedule[tm]||[]).filter(e=>e.allDay),...(state.repeatEvents||[]).filter(e=>e.allDay&&repeatMatches(e,tm))].map(e=>({s:-1,label:`📅 ${e.title||"予定"}`,when:"終日"}));
   return {ds:tm,items:[...allDay,...out.sort((a,b)=>a.s-b.s)]};
 }
-function drinkNextMorningPopup(vd,done){
+function drinkNextMorningPopup(vd,done,onStay){
   const old=document.getElementById('drinkwhy-next'); if(old) old.remove();
   const {ds,items}=nextMorningItems(vd), d=parseDS(ds), wd="日月火水木金土"[d.getDay()];
   const bg=document.createElement('div'); bg.id='drinkwhy-next';
@@ -14369,7 +14369,11 @@ function drinkNextMorningPopup(vd,done){
   const ok=document.createElement('button'); ok.textContent="OK"; ok.setAttribute('data-nextmorningok','1');
   ok.style.cssText="width:100%;padding:12px;border-radius:10px;border:none;font-size:14px;font-weight:800;font-family:inherit;cursor:pointer;background:linear-gradient(135deg,#0ea5e9,#6366f1);color:#fff";
   ok.addEventListener('click',()=>{ bg.remove(); if(done) done(); });
-  m.appendChild(ok); bg.appendChild(m); document.body.appendChild(bg);
+  m.appendChild(ok);
+  if(onStay){ const st=document.createElement('button'); st.textContent="🙅 やめておく（踏みとどまった）"; st.setAttribute('data-nextmorningstay','1');
+    st.style.cssText="width:100%;margin-top:8px;padding:11px;border-radius:10px;border:1px solid #22c55e;background:#22c55e18;color:#4ade80;font-size:13px;font-weight:800;font-family:inherit;cursor:pointer";
+    st.addEventListener('click',()=>{ bg.remove(); onStay(); }); m.appendChild(st); }
+  bg.appendChild(m); document.body.appendChild(bg);
 }
 // 入る前の画面（#drinkwhy-gate）
 function drinkWhyGate(key,proceed){
@@ -14398,7 +14402,11 @@ function drinkWhyGate(key,proceed){
   ta.addEventListener('input',e=>{ text=e.target.value; refresh(); }); m.appendChild(ta);
   if(last) m.appendChild(h('div',"font-size:10px;color:#64748b;margin-bottom:8px",`さっき（${hhmm(new Date(last.t).getHours(),new Date(last.t).getMinutes())}）書いたものを入れてあります。変わっていれば直してください。`));
   go.textContent=`${d.icon||"🍶"} 書いて${d.label}モードに入る`; go.setAttribute('data-drinkwhy','go');
-  go.addEventListener('click',()=>{ if(go.disabled) return; addDrinkWhy(vd,{uid:Date.now(),t:new Date().toISOString(),mode:key,needs:[...sel],text:text.trim(),action:'drink'}); bg.remove(); drinkNextMorningPopup(vd,proceed); });
+  go.addEventListener('click',()=>{ if(go.disabled) return; const uid=Date.now(), needs=[...sel]; addDrinkWhy(vd,{uid,t:new Date().toISOString(),mode:key,needs,text:text.trim(),action:'drink'}); bg.remove();
+    // 明日の予定を見て「やめておく」なら、さっきの記録を踏みとどまった記録にする（v15.152）
+    drinkNextMorningPopup(vd,proceed,()=>{ setDrinkWhy(vd,uid,{action:'stay',stayAt:new Date().toISOString(),stayBy:'nextMorning'});
+      const um=needs.find(k=>URGE_MOODS.some(u=>u.k===k))||(needs.length?'other':null); try{ logUrge(vd,um,'resisted'); }catch(_){}
+      showToast("🙅 やめておきました。明日の朝のためにえらい！","#22c55e"); render(); }); });
   refresh(); m.appendChild(go);
   const stay=h('button',"width:100%;padding:11px;margin-bottom:8px;border-radius:10px;border:1px solid #22c55e;background:#22c55e18;color:#4ade80;font-size:13px;font-weight:800;font-family:inherit;cursor:pointer","🙅 やめておく（踏みとどまった）");
   stay.setAttribute('data-drinkwhy','stay');
