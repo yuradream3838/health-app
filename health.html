@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.155"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.156"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -9909,13 +9909,20 @@ function saveLockCfg(){ safeSet(STORAGE_KEY+"_lockcfg",JSON.stringify(getLockCfg
 function getLockLog(){ if(!Array.isArray(state.lockLog)){ try{ const a=JSON.parse(localStorage.getItem(STORAGE_KEY+"_locklog")||"[]"); state.lockLog=Array.isArray(a)?a:[]; }catch(_){ state.lockLog=[]; } } return state.lockLog; }
 function addLockLog(e){ state.lockLog=[{t:new Date().toISOString(),...e},...getLockLog()].slice(0,200); safeSet(STORAGE_KEY+"_locklog",JSON.stringify(state.lockLog)); }
 function lockUnlockedUntil(){ try{ const o=JSON.parse(localStorage.getItem(STORAGE_KEY+"_lockunlock")||"null"); return o&&o.until>Date.now()?o.until:0; }catch(_){ return 0; } }
+// 体調ロックで見る睡眠（v15.156）：前の夜の睡眠＋その日の昼寝（寝ている途中の昼寝は、いままでの分）。前の夜が未記録なら null
+function lockSleepHours(vd){
+  const night=getNightSleepHours(vd); if(night==null) return null;
+  const now=new Date(), nowM=now.getHours()*60+now.getMinutes(), isToday=vd===todayStr();
+  const nap=(getDaily(vd).naps||[]).reduce((a,x)=>{ if(!x) return a; if(x.open){ return a+((isToday&&x.hour!=null)?Math.max(0,((nowM-(x.hour*60+(x.min||0)))+1440)%1440):0); } return a+(x.mins||0); },0);
+  return {h:night+nap/60,night,nap};
+}
 // いまロックがかかる理由（無ければ空）
 function lockReasons(){
   const c=getLockCfg(); if(!c.on) return [];
   const out=[], vd=activeDay();
   if(c.score>0){ const ls=(state.logs||[]).filter(l=>l.dateStr===vd&&l.score!=null).sort((a,b)=>(a.hour||0)-(b.hour||0)||String(a.t||"").localeCompare(String(b.t||"")));
     const last=ls[ls.length-1]; if(last&&last.score<=c.score) out.push(`体調 ${last.score}/10`); }
-  if(c.sleep>0){ let sh=null; try{ sh=getNightSleepHours(vd); }catch(_){} if(sh!=null&&sh<c.sleep) out.push(`睡眠 ${Math.round(sh*10)/10}時間`); }
+  if(c.sleep>0){ let ls=null; try{ ls=lockSleepHours(vd); }catch(_){} if(ls&&ls.h<c.sleep) out.push(`睡眠 ${Math.round(ls.h*10)/10}時間${ls.nap?`（昼寝 ${fmtDur(ls.nap*60000)}を含む）`:""}`); }
   if(c.care){ const k=currentLifeModeKey(); if(k&&isCareMode(k)){ const d=lifeModeDef(k); out.push(`${d.icon||"🩹"}${d.label}のケア中`); } }
   return out;
 }
@@ -9984,7 +9991,7 @@ function renderLockPanel(){
     const s2=document.createElement('select'); s2.className='sel'; s2.setAttribute('data-lockcfg',attr); opts.forEach(([v,t])=>{ const o=document.createElement('option'); o.value=String(v); o.textContent=t; if(v===val) o.selected=true; s2.appendChild(o); });
     s2.addEventListener('change',e=>fn(+e.target.value)); r.appendChild(s2); return r; };
   card.appendChild(sel("体調の点数がこれ以下",c.score,[[0,"見ない"],[2,"2"],[3,"3"],[4,"4"],[5,"5"],[6,"6"]],v=>set({score:v}),"score"));
-  card.appendChild(sel("睡眠がこれ未満",c.sleep,[[0,"見ない"],[4,"4時間"],[5,"5時間"],[6,"6時間"],[7,"7時間"]],v=>set({sleep:v}),"sleep"));
+  card.appendChild(sel("睡眠（昼寝も足す）がこれ未満",c.sleep,[[0,"見ない"],[4,"4時間"],[5,"5時間"],[6,"6時間"],[7,"7時間"]],v=>set({sleep:v}),"sleep"));
   card.appendChild(tg(c.care,c.care?"🩹 ケアのモード中もロックする：ON":"🩹 ケアのモード中もロックする：OFF",()=>set({care:!c.care}),"care"));
   const rs=lockReasons(), un=lockUnlockedUntil();
   card.appendChild(div({style:{fontSize:"12px",color:rs.length?(un?"#94a3b8":"#fbbf24"):"#86efac",padding:"8px 10px",background:"#0f172a",borderRadius:"8px",marginBottom:"8px",lineHeight:1.6}},
