@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.156"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.157"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -8488,9 +8488,9 @@ function getActualActivities(vd){
         if(!d||d.excluded)return;
         const lbl=itemLabelById[id]||"";
         const nt=v=>{ const x=(v||"").trim(); return x?{label:lbl,note:x}:null; };
-        (d.sessions||[]).forEach(s=>{ if(s.startTime&&onVd(s.startTime)) intervals.push({s:mm(s.startTime), e:s.endTime?mm(s.endTime):mm(s.startTime), note:nt(s.note)}); });
-        if(d.startTime&&onVd(d.startTime)) intervals.push({s:mm(d.startTime), e:d.endTime?mm(d.endTime):mm(d.startTime), note:nt(d.note)});
-        else if(d.checked&&d.time&&onVd(d.time)){ const m=mm(d.time); intervals.push({s:m,e:m, note:nt(d.note)}); }
+        (d.sessions||[]).forEach(s=>{ if(s.startTime&&onVd(s.startTime)) intervals.push({id, s:mm(s.startTime), e:s.endTime?mm(s.endTime):mm(s.startTime), note:nt(s.note)}); });
+        if(d.startTime&&onVd(d.startTime)) intervals.push({id, s:mm(d.startTime), e:d.endTime?mm(d.endTime):mm(d.startTime), note:nt(d.note)});
+        else if(d.checked&&d.time&&onVd(d.time)){ const m=mm(d.time); intervals.push({id, s:m,e:m, note:nt(d.note)}); }
       });
       if(intervals.length){
         // 区間どうしの「空き」が30分以上なら別ブロックに分割（1つの計測時間内の経過は含めない）
@@ -8500,13 +8500,17 @@ function getActualActivities(vd){
         const addNote=(c,iv)=>{ if(!iv.note) return; const g=c.notes.find(x=>x.label===iv.note.label);
           if(!g) c.notes.push({label:iv.note.label,list:[iv.note.note]});
           else if(g.list.indexOf(iv.note.note)<0) g.list.push(iv.note.note); };
-        let cur={s:intervals[0].s, e:intervals[0].e, notes:[]}; addNote(cur,intervals[0]);
+        let cur={s:intervals[0].s, e:intervals[0].e, notes:[], ids:new Set([intervals[0].id])}; addNote(cur,intervals[0]);
         const merged=[cur];
-        for(let i=1;i<intervals.length;i++){ const iv=intervals[i]; if(iv.s-cur.e<GAP){ cur.e=Math.max(cur.e,iv.e); } else { cur={s:iv.s,e:iv.e,notes:[]}; merged.push(cur); } addNote(cur,iv); }
+        for(let i=1;i<intervals.length;i++){ const iv=intervals[i]; if(iv.s-cur.e<GAP){ cur.e=Math.max(cur.e,iv.e); } else { cur={s:iv.s,e:iv.e,notes:[],ids:new Set()}; merged.push(cur); } cur.ids.add(iv.id); addNote(cur,iv); }
         merged.forEach(cl=>{
-          // まとめのタイトルに、そのブロックに含まれる項目のメモを続けて表示する
-          const title=routineOverrideTitle(DD,g.key,g.title)
-            +cl.notes.map(n=>`／${n.label?n.label+"：":""}${n.list.join("・")}`).join("");
+          // まとめのタイトルに、そのブロックに含まれる項目のメモを続けて表示する。
+          // 複数の項目があるまとめが分かれて、そのブロックが1つの項目だけなら、その項目の名前にする（v15.157：
+          // 「🚿シャワー」のまとめに入れた「夜水準備」を後でやると、もう1つ「🚿シャワー」が出て、2回やったように見えていた）
+          const one=(cl.ids.size===1&&(g.ids||[]).length>1&&[...cl.ids][0]!==g.ids[0])?[...cl.ids][0]:null;   // まとめの最初の項目だけのブロックは、まとめの名前のまま
+          const base=one!=null?`${(String(g.title||"").match(/^\p{Extended_Pictographic}\uFE0F?/u)||[""])[0]}${itemLabelById[one]||g.title}`:routineOverrideTitle(DD,g.key,g.title);
+          const title=base
+            +cl.notes.map(n=>`／${(n.label&&n.label!==(one!=null?itemLabelById[one]:null))?n.label+"：":""}${n.list.join("・")}`).join("");
           // 実際の開始〜終了のまま渡す（短い・一瞬で終わったまとめは、表示のときに終了から上へ伸ばす。以前は開始から16分下へ伸ばしていて、終了が上に来ていた）
           acts.push({title, startMin:cl.s, endMin:cl.e, color:g.color, routineKey:g.key, routineBase:g.title, ownDay:DD});
         });
