@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.159"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.160"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -3961,17 +3961,16 @@ function waterPrepRows(vd,accent){ const P=waterPrepOf(vd).filter(waterPrepOpen)
   P.forEach(pp=>{ const dk=waterPrepDrank(vd,pp), rest=waterPrepRest(vd,pp), pc=Math.round(dk/pp.ml*100);
     const r=div({style:{display:"flex",alignItems:"center",gap:"6px",padding:"4px 0"}}); r.setAttribute('data-waterpreprow',String(pp.uid));
     const lw=div({style:{flex:1,minWidth:0}});
-    // 名前は1行（長ければ…）、残りは ml で大きく別の行に（v15.159：前は名前と同じ行の後ろにあり、細い画面では切れて見えなかった）
-    lw.appendChild(div({style:{fontSize:"11px",color:"#cbd5e1",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}},`🧴 ${pp.label}${pp.carriedFrom?"（前の日から）":""}`));
-    { const rr=div({style:{display:"flex",alignItems:"baseline",gap:"6px",flexWrap:"wrap"}}); rr.setAttribute('data-waterpreprest',String(pp.uid));
-      rr.appendChild(span({style:{fontSize:"15px",fontWeight:800,color:rest>0?(accent||"#38bdf8"):"#64748b"}},`残り ${Math.max(0,Math.round(rest))}ml`));
-      rr.appendChild(span({style:{fontSize:"10px",color:"#94a3b8"}},`/ ${Math.round(pp.ml)}ml（飲んだ ${Math.round(dk)}ml・${pc}%）`)); lw.appendChild(rr); }
+    // 1行で「🧴 名前 … 400ml/500ml」（残り／準備した量）。名前が長ければ名前だけ…で切り、数字は切らない（v15.160）
+    { const rr=div({style:{display:"flex",alignItems:"baseline",gap:"6px",minWidth:0}}); rr.setAttribute('data-waterpreprest',String(pp.uid));
+      rr.appendChild(span({style:{flex:1,minWidth:0,fontSize:"11px",color:"#cbd5e1",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}},`🧴 ${pp.label}${pp.carriedFrom?"（前の日から）":""}`));
+      rr.appendChild(span({style:{flexShrink:0,fontSize:"13px",fontWeight:800,whiteSpace:"nowrap",color:rest>0?(accent||"#38bdf8"):"#64748b"}},`${Math.max(0,Math.round(rest))}ml/${Math.round(pp.ml)}ml`)); lw.appendChild(rr); }
     const bar=div({style:{height:"4px",borderRadius:"2px",background:"#1e293b",overflow:"hidden",marginTop:"2px"}}); bar.appendChild(div({style:{height:"100%",width:`${pc}%`,background:accent||"#38bdf8"}})); lw.appendChild(bar);
     r.appendChild(lw);
-    const b=btn({style:{flexShrink:0,padding:"5px 9px",borderRadius:"7px",border:`1px solid ${rest>0?(accent||"#38bdf8"):"#334155"}`,background:rest>0?(accent||"#38bdf8")+"22":"transparent",color:rest>0?(accent||"#38bdf8"):"#475569",fontSize:"11px",fontWeight:700,cursor:rest>0?"pointer":"default",fontFamily:"inherit"}},"🧴 100ml 飲んだ");
+    const b=btn({style:{flexShrink:0,padding:"5px 7px",borderRadius:"7px",border:`1px solid ${rest>0?(accent||"#38bdf8"):"#334155"}`,background:rest>0?(accent||"#38bdf8")+"22":"transparent",color:rest>0?(accent||"#38bdf8"):"#475569",fontSize:"11px",fontWeight:700,cursor:rest>0?"pointer":"default",fontFamily:"inherit"}},"＋100ml");
     b.setAttribute('data-waterprepdrink',String(pp.uid)); if(rest>0) b.addEventListener('click',()=>{ const d=waterPrepDrink(vd,pp.uid,100); showToast(`🧴 ${pp.label}から ${d}ml（残り ${Math.max(0,Math.round(waterPrepRest(vd,pp)))}ml）`,"#38bdf8"); render(); });
     r.appendChild(b);
-    const eb=btn({style:{flexShrink:0,padding:"5px 7px",borderRadius:"7px",border:"1px solid #334155",background:"transparent",color:"#94a3b8",fontSize:"11px",cursor:"pointer",fontFamily:"inherit"}},"🏁 終了");   // 途中で終了（v15.144）
+    const eb=btn({style:{flexShrink:0,padding:"5px 6px",borderRadius:"7px",border:"1px solid #334155",background:"transparent",color:"#94a3b8",fontSize:"11px",cursor:"pointer",fontFamily:"inherit"}},"🏁終了");   // 途中で終了（v15.144）
     eb.setAttribute('data-waterprepend',String(pp.uid)); eb.addEventListener('click',()=>{ if(rest>0&&!confirm(`「${pp.label}」を途中で終了しますか？（残り ${waterL(rest)} は飲まなかった分として残します。あとで再開もできます）`)) return; waterPrepEnd(vd,pp.uid,"stop"); showToast(`🏁 ${pp.label}を終了しました`); render(); });
     r.appendChild(eb); box.appendChild(r); });
   return box; }
