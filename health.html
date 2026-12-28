@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.161"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.162"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -3925,7 +3925,15 @@ function waterWorkSpan(vd){ const d=getDaily(vd); if(d.workStart!=null&&d.workEn
 // 🧴 準備した水（v15.139）：daily.waterPrep＝[{uid, ml:準備した量, label, t:準備した時刻（その日の0時からの分）, rest?:残り, restAt?}]
 // 残りを入れると「飲んだ量＝準備した量−残り」を、あとで入れた分（back・prepUid つき）として明細に残す（入れ直すと、その1件を直す）
 function waterPrepOf(vd){ return getDaily(vd).waterPrep||[]; }
-function waterPrepAdd(vd,ml,label){ const L=[...waterPrepOf(vd)]; let uid=Date.now(); while(L.some(x=>x.uid===uid)) uid++; L.push({uid,ml:Math.round(ml),label:(label||"").trim()||"準備した水",t:waterNowMin(vd)}); setDaily(vd,{waterPrep:L}); return uid; }
+function waterPrepAdd(vd,ml,label,drink){ const L=[...waterPrepOf(vd)]; let uid=Date.now(); while(L.some(x=>x.uid===uid)) uid++;
+  const e={uid,ml:Math.round(ml),label:(label||"").trim()||drink||"準備した水",t:waterNowMin(vd)}; if(drink) e.drink=drink;   // 中身（v15.162）：食べたものの飲み物の品目名。無ければ水
+  L.push(e); setDaily(vd,{waterPrep:L}); return uid; }
+// 🧴 準備した飲み物の中身にできる品目（v15.162）：食べたものの一覧のうち、1人前の水分（w）がある品目
+function waterPrepDrinkChoices(){ const out=[]; try{ getFoodCats().forEach(c=>(c.items||[]).forEach(n=>{ const x=foodNutriOf(n); if(x&&+x.w>0&&!out.includes(n)) out.push(n); })); }catch(_){} return out; }
+// 準備した飲み物から飲んだ分（明細）の、中身ごとの合計：[{name,ml}]。uptoMin を渡すとその時刻まで
+function waterPrepDrinkTotals(vd,uptoMin){ const d=getDaily(vd), P={}; (d.waterPrep||[]).forEach(pp=>{ if(pp&&pp.drink) P[pp.uid]=pp.drink; });
+  const m={}; (d.waterLog||[]).forEach(x=>{ if(x.prepUid==null||!P[x.prepUid]) return; if(uptoMin!=null&&waterEffT(x)>uptoMin) return; m[P[x.prepUid]]=(m[P[x.prepUid]]||0)+x.ml; });
+  return Object.keys(m).map(name=>({name,ml:m[name]})); }
 function waterPrepRemove(vd,uid){ waterLogOf(vd).filter(x=>x.prepUid===uid).forEach(x=>waterRemove(vd,x.uid)); setDaily(vd,{waterPrep:waterPrepOf(vd).filter(x=>x.uid!==uid)}); }   // つながる明細もすべて消す
 // v15.141：残りは保存せず「準備した量 − つながる明細（prepUid）の合計」で出す。飲むたび・残りを入れるたびに1件ずつ明細に残す（上書きしない）
 function waterPrepDrank(vd,pp){ return waterLogOf(vd).filter(x=>x.prepUid===pp.uid).reduce((a,x)=>a+x.ml,0); }
@@ -3954,7 +3962,7 @@ function waterPrepCarry(vd){
   waterPrepOf(pd).forEach(pp=>{ if(!waterPrepOpen(pp)) return; const rest=waterPrepRest(pd,pp); if(rest<=0) return;
     if(waterPrepOf(vd).some(x=>x.carriedFrom&&x.carriedFrom.uid===pp.uid)) return;
     const L=[...waterPrepOf(vd)]; let uid=Date.now(); while(L.some(x=>x.uid===uid)) uid++;
-    L.push({uid,ml:rest,label:pp.label,t:Math.round(d.wakeTime*60),carriedFrom:{ds:pd,uid:pp.uid,ml:pp.ml}}); setDaily(vd,{waterPrep:L});
+    L.push({uid,ml:rest,label:pp.label,...(pp.drink?{drink:pp.drink}:{}),t:Math.round(d.wakeTime*60),carriedFrom:{ds:pd,uid:pp.uid,ml:pp.ml}}); setDaily(vd,{waterPrep:L});
     waterPrepEnd(pd,pp.uid,"carry",{to:vd}); n++; });
   return n; }
 function waterPrepAutoEnd(vd,uid){ const pp=waterPrepOf(vd).find(x=>x.uid===uid); if(!pp) return; const rest=waterPrepRest(vd,pp);
@@ -3970,7 +3978,7 @@ function waterPrepRows(vd,accent){ const P=waterPrepOf(vd).filter(waterPrepOpen)
     const lw=div({style:{flex:1,minWidth:0}});
     // 1行で「🧴 名前 … 400ml/500ml」（残り／準備した量）。名前が長ければ名前だけ…で切り、数字は切らない（v15.160）
     { const rr=div({style:{display:"flex",alignItems:"baseline",gap:"6px",minWidth:0}}); rr.setAttribute('data-waterpreprest',String(pp.uid));
-      rr.appendChild(span({style:{flex:1,minWidth:0,fontSize:"11px",color:"#cbd5e1",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}},`🧴 ${pp.label}${pp.carriedFrom?"（前の日から）":""}`));
+      rr.appendChild(span({style:{flex:1,minWidth:0,fontSize:"11px",color:"#cbd5e1",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}},`🧴 ${pp.label}${pp.drink&&!String(pp.label||"").includes(pp.drink)?`（${pp.drink}）`:""}${pp.carriedFrom?"（前の日から）":""}`));
       rr.appendChild(span({style:{flexShrink:0,fontSize:"13px",fontWeight:800,whiteSpace:"nowrap",color:rest>0?(accent||"#38bdf8"):"#64748b"}},`${Math.max(0,Math.round(rest))}ml/${Math.round(pp.ml)}ml`)); lw.appendChild(rr); }
     const bar=div({style:{height:"4px",borderRadius:"2px",background:"#1e293b",overflow:"hidden",marginTop:"2px"}}); bar.appendChild(div({style:{height:"100%",width:`${pc}%`,background:accent||"#38bdf8"}})); lw.appendChild(bar);
     r.appendChild(lw);
@@ -4027,15 +4035,22 @@ function renderWaterModal(){
       box.appendChild(eb); m.appendChild(box); });
     // 新しく準備した
     const nb=div({style:{padding:"9px 10px",borderRadius:"10px",border:"1px dashed #334155",marginBottom:"10px"}});
-    nb.appendChild(div({style:{fontSize:"12px",fontWeight:700,color:"#cbd5e1",marginBottom:"6px"}},"＋ 水を準備した（ボトルなど）"));
+    nb.appendChild(div({style:{fontSize:"12px",fontWeight:700,color:"#cbd5e1",marginBottom:"6px"}},"＋ 水・飲み物を準備した（ボトルなど）"));
     if(W.prepMl==null) W.prepMl=2000; if(W.prepLabel==null) W.prepLabel="仕事用ボトル";
     const li=document.createElement('input'); li.type='text'; li.value=W.prepLabel; li.placeholder="名前（例：仕事用ボトル）"; li.setAttribute('data-waterpreplabel','1');
     li.style.cssText="width:100%;box-sizing:border-box;padding:7px 9px;margin-bottom:6px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#e2e8f0;font-size:13px;font-family:inherit";
     li.addEventListener('input',e=>{ W.prepLabel=e.target.value; }); nb.appendChild(li);
+    // 中身（v15.162）：💧水 か、食べたものの飲み物（麦茶・豆乳など）。飲み物にすると、飲んだ分が食べたもの・栄養にも入る
+    { const ch=waterPrepDrinkChoices(); if(ch.length){ nb.appendChild(div({style:{fontSize:"10px",color:"#94a3b8",margin:"0 0 3px"}},"中身"));
+      const row=div({style:{display:"flex",flexWrap:"wrap",gap:"5px",marginBottom:"6px"}});
+      [null,...ch].forEach(n=>{ const on=(W.prepDrink||null)===n; const b=btn({style:{padding:"4px 9px",borderRadius:"999px",fontSize:"11px",cursor:"pointer",fontFamily:"inherit",border:`1px solid ${on?"#38bdf8":"#334155"}`,background:on?"#0ea5e922":"transparent",color:on?"#7dd3fc":"#94a3b8",fontWeight:on?700:500}},n?n:"💧 水");
+        b.setAttribute('data-waterprepdrinkpick',n||"water"); b.addEventListener('click',()=>{ W.prepDrink=n; render(); }); row.appendChild(b); });
+      nb.appendChild(row);
+      if(W.prepDrink) nb.appendChild(div({style:{fontSize:"10px",color:"#64748b",margin:"-2px 0 6px",lineHeight:1.5}},`飲んだ分は水分に入り、食べたものにも「🧴 ${W.prepDrink}」として入ります（栄養も、飲んだ量の分だけ）。`)); } }
     nb.appendChild(step(()=>W.prepMl,v=>{ W.prepMl=Math.max(100,v); },"waterprepml"));
     { const row=div({style:{display:"flex",gap:"5px",marginBottom:"6px"}}); [500,1000,1500,2000].forEach(v=>{ const b=btn({style:{padding:"3px 8px",borderRadius:"7px",fontSize:"11px",cursor:"pointer",fontFamily:"inherit",border:"1px solid #1e3a5f",background:"transparent",color:"#64748b"}},`${v}ml`); b.setAttribute('data-waterprepquick',String(v)); b.addEventListener('click',()=>{ W.prepMl=v; render(); }); row.appendChild(b); }); nb.appendChild(row); }
     const add=btn({style:{width:"100%",padding:"8px",border:"none",borderRadius:"8px",fontSize:"12px",fontWeight:700,cursor:"pointer",fontFamily:"inherit",background:"linear-gradient(135deg,#0ea5e9,#6366f1)",color:"#fff"}},`🧴 ${W.prepMl}ml を準備した`);
-    add.setAttribute('data-waterprepadd','1'); add.addEventListener('click',()=>{ waterPrepAdd(vd,W.prepMl,W.prepLabel); showToast(`🧴 ${W.prepLabel||"準備した水"} ${waterL(W.prepMl)} を準備しました`,"#38bdf8"); render(); });
+    add.setAttribute('data-waterprepadd','1'); add.addEventListener('click',()=>{ waterPrepAdd(vd,W.prepMl,W.prepLabel,W.prepDrink||null); showToast(`🧴 ${W.prepLabel||W.prepDrink||"準備した水"}${W.prepDrink?`（${W.prepDrink}）`:""} ${W.prepMl}ml を準備しました`,"#38bdf8"); render(); });
     nb.appendChild(add); m.appendChild(nb);
     m.appendChild(div({style:{fontSize:"10px",color:"#64748b",marginBottom:"10px",lineHeight:1.6}},"あとで残りを量って入れると、飲んだ量（準備した量−残り）を「あとで入力」として明細に足します。入れ直すとその分を直します。"));
   } else if(W.tab!=="back"){
@@ -6059,9 +6074,11 @@ function renderDailyPanel(vd){
         btn({style:{fontSize:"11px",padding:"3px 10px",background:"#0ea5e918",border:"1px solid #0ea5e9",borderRadius:"8px",color:"#38bdf8",cursor:"pointer",fontWeight:600},
           onClick:()=>openFoodFor(vd)},"+ 記録")
       ]),
-      foods.length===0
-        ?div({style:{fontSize:"11px",color:"#475569",textAlign:"center",padding:"6px 0"}},"まだ記録がありません")
-        :div({style:{display:"flex",flexWrap:"wrap",gap:"4px"}},foods.map(f=>span({style:{fontSize:"11px",padding:"3px 9px",borderRadius:"20px",background:"#1e3a5f",color:"#7dd3fc"}},`${fe(f)} ${foodWithNote(d,f)}`))),
+      (()=>{ const pd=waterPrepDrinkTotals(vd);   // 🧴 準備した飲み物から飲んだ分（v15.162・💧の明細から）
+        if(foods.length===0&&!pd.length) return div({style:{fontSize:"11px",color:"#475569",textAlign:"center",padding:"6px 0"}},"まだ記録がありません");
+        return div({style:{display:"flex",flexWrap:"wrap",gap:"4px"}},[...foods.map(f=>span({style:{fontSize:"11px",padding:"3px 9px",borderRadius:"20px",background:"#1e3a5f",color:"#7dd3fc"}},`${fe(f)} ${foodWithNote(d,f)}`)),
+          ...pd.map(x=>{ const c=span({style:{fontSize:"11px",padding:"3px 9px",borderRadius:"20px",background:"#0c4a6e55",border:"1px dashed #38bdf866",color:"#7dd3fc",cursor:"pointer"},title:"準備した飲み物から（💧の明細で直せます）"},`🧴 ${x.name} ${x.ml}ml`);
+            c.setAttribute('data-foodprepdrink',x.name); c.addEventListener('click',()=>openWaterModal(vd,'prep')); return c; })]); })(),
       foodNutriNow(vd)
     ]),
 
@@ -7802,6 +7819,8 @@ function nutriIntake(vd,uptoMin,log){
   if(uptoMin!=null&&(d.waterLog||[]).length){ const L=d.waterLog, lg=Math.max(0,sum.w-L.reduce((a,x)=>a+x.ml,0)); sum.w=lg+L.filter(x=>waterEffT(x)<=uptoMin).reduce((a,x)=>a+x.ml,0); }
   (log||d.foodLog||[]).forEach(e=>{ if(!e||!e.name) return; if(uptoMin!=null&&e.t>uptoMin) return; const n=foodNutriOf(e.name); const q=+e.qty||0;
     if(!n){ unknown.add(e.name); return; } ["w","p","f","c","fib"].forEach(k=>{ sum[k]+=(+n[k]||0)*q; }); });
+  // 🧴 準備した飲み物（麦茶・豆乳など）から飲んだ分：水分は💧の明細で数えてあるので、栄養だけ足す（v15.162）
+  waterPrepDrinkTotals(vd,uptoMin).forEach(({name,ml})=>{ const n=foodNutriOf(name); if(!n||!(+n.w>0)){ unknown.add(name); return; } const q=ml/(+n.w); ["p","f","c","fib"].forEach(k=>{ sum[k]+=(+n[k]||0)*q; }); });
   // 🍺 お酒は炭水化物として数える（お酒の糖質＋アルコールを炭水化物に置きかえた量）。水分には数えない
   let alcC=0; (d.drinks||[]).forEach(dr=>{ const t=(dr.hour||0)*60+(dr.min||0)+(dr.startNextDay?1440:0); if(uptoMin!=null&&t>uptoMin) return; alcC+=drinkCarbG(dr); });
   sum.c+=alcC;
