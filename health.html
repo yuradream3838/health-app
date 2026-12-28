@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.157"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.158"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -15426,7 +15426,10 @@ function setTodo(dateStr, id, data){
 function toggleExclude(dateStr, id){
   if(!state.todos[dateStr]) state.todos[dateStr]={};
   const cur=state.todos[dateStr][id]||{};
-  state.todos[dateStr][id]={...cur, excluded:!cur.excluded};
+  const nx={...cur, excluded:!cur.excluded};
+  // チェック式を除外にしたら、チェックと時刻は外す（間違えてチェックしてから除外にしても、実績や時刻が残らない・v15.158）
+  if(nx.excluded){ const it=getTodoItems().find(x=>x.id===id); if(it&&it.type==="check"&&(cur.checked||cur.time)){ nx.checked=false; nx.time=null; } }
+  state.todos[dateStr][id]=nx;
   safeSet(STORAGE_KEY+"_todo", JSON.stringify(todosForSave()));
   syncRoutineExcludeToPatterns(dateStr,id);   // 連動するパターン予定の非表示も合わせる
   render();
@@ -16249,7 +16252,7 @@ function renderTodo(vd, ds, isToday){
         }}, isDone?"✓":"");
         cb.addEventListener('click',()=>{
           const newChecked=!t.checked;
-          setTodo(vd,item.id,{checked:newChecked,time:new Date().toISOString()});
+          setTodo(vd,item.id,{checked:newChecked,time:newChecked?new Date().toISOString():null});   // 外したら時刻も消す（v15.158）
           if(newChecked){
             // 全完了チェック（除外項目は対象外。除外を「達成」と数えて誤発火しないよう overallDoneOnDay で判定）
             if(overallDoneOnDay(vd)){
@@ -16327,7 +16330,7 @@ function renderTodo(vd, ds, isToday){
       innerRow.appendChild(exBtn);
 
       // チェック完了時刻表示（タップで修整）
-      if(item.type==="check" && isDone && t.time){
+      if(item.type==="check" && t.checked && !isExcluded && t.time){   // 除外中は出さない（除外は「済み」扱いなので、前は時刻だけが残って見えていた・v15.158）
         const d2=new Date(t.time);
         const tb=btn({style:{fontSize:"10px",color:"#64748b",whiteSpace:"nowrap",background:"transparent",border:"1px solid #1e3a5f",borderRadius:"6px",padding:"2px 6px",cursor:"pointer"}},
           `${d2.getHours()}:${String(d2.getMinutes()).padStart(2,'0')} ✏️`);
