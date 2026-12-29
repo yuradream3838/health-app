@@ -1,6 +1,6 @@
 # CODEMAP — health.html の中身の地図（AI・開発者向け）
 
-最終更新: v15.101
+最終更新: v15.101（7章の「🏠 控えのサーバ」は v15.163）
 
 `health.html`（約21,000行・トップレベルの関数 約1,160個）の**仕組み**を説明する。
 「どこに何があるか」「データはどんな形か」「どの順で動くか」「触るときの落とし穴」をまとめた。
@@ -224,6 +224,9 @@ CODEMAP-INDEX.md の `##` 見出しと同じ区切り。大まかな行の位置
 - 入力中やモーダル表示中は3分ごとの確認を次に回す（書きかけを消さないため）
 - 受け取ったあと（`syncMergeFromServer` / `syncApply`）は、**今日を見ていたときだけ**表示中の日を今日（`activeDay()`）に戻す。別の日を見ている・記録しているときは動かさない（v15.102。以前は動かしていて、昨日の食べたものの保存が今日に入る事故があった）
 - 食べたものの記録画面は受け取ったあと `foodRebase()` で中身を最新に合わせ直す（下の「書きかけを持つ画面」）
+- **🏠 控えのサーバ（v15.163・`mirror*`）**：`syncUpload()` で ConoHa の `put` が通ったら、同じ `body` を `mirrorPut()` で控えにも送る（`X-Base-Rev: force`・待たない）。`syncPutArchive()` のあとは `mirrorPutArchive()`。
+  呼び出しは `syncFetch(a, {url})`（`o.url` があればそれを使う）。設定は `_sync.mirror`（`mirrorCfg` / `setMirrorCfg`。`setSyncCfg` 経由なので「送っていない変更」にはならない）。
+  送る前に `pending:true` にしておき、通ったら消す → 毎分の `syncAutoTick()` の先頭で `mirrorTick()` が送り直す（5分あける・ConoHa に未送信の変更がある間は待つ）。画面は `renderMirrorBox()`（`data-mirror`、ボタンは `data-syncbtn="mirror-save|mirror-on|mirror-up|mirror-check"`、URL 欄は `data-syncin="mirror-url"`）
 
 ## 8. 📨 Claude からの提案（`prop*`）
 

@@ -3,7 +3,7 @@
 > AIが参照しやすいよう、`api.php`（Geminiプロキシ）と、それを呼ぶクライアント関数の
 > **正確な契約**をまとめた常設リファレンス。実装は `health.html`（クライアント）と
 > サーバー上の `api.php` / `alexa.php` / `sync.php` / `propose.php`（どれもリポジトリ管理外。sync.php・propose.php はひな形 `server/*.php.example` だけを管理）。
-> 最終更新: アプリ v15.163 / api.php v4.1 / alexa.php v2.3 / sync.php v2.1 / propose.php v1.1。
+> 最終更新: アプリ v15.164 / api.php v4.1 / alexa.php v2.3 / sync.php v2.1 / propose.php v1.1。
 
 ---
 
@@ -361,6 +361,15 @@ curl -s "https://nuts024.com/health/alexa.php?tick=1" > /dev/null
   - 開いたとき：サーバの方が新しく、この端末にも送っていない変更があれば、送る（＝混ぜて送る）。変更がなければそのまま読み込み、サーバの時刻も取り込む。
   - 過去の版に戻したときは、戻して変わったユニットに今の時刻を付ける（次に送ると、ほかの端末でも戻した内容が残る）。
   - **🗄 ConoHa に置く年（v15.114）**：中身の `archYears`（例 `["2024"]`）に入っている年の `logs`／`dailies`／`todos`／`modeLog` のユニットは、**片方にしか無ければ有るほうを残す**（時刻にかかわらず「消した」で消さない＝`syncArchKey`）。スマホで年ごとに書き出して保存から外しても、ConoHa の最新の中身にはその年が残り続ける。`archYears` は足すだけ（どの端末でも外さない）。混ぜる前に相手の `archYears` も足す（v15.116）。この年のユニットの時刻は、端末では30日より古いもの・新しい500件より後のものを残さない（v15.116）。
+
+### 11-5. 🏠 控えのサーバ（アプリ v15.163〜・任意）
+- ConoHa（主）とは別の場所（自宅サーバーなど）に、**同じ `sync.php`（v2.1・ひな形そのまま）**を置き、アプリが ConoHa に送れたら同じ中身を控えにも送る。目的は ConoHa が止まったときに Muse が読む予備（アプリが読み込む・混ぜる相手は ConoHa だけ）。
+- サーバ側の違いは設定の値だけ：`SYNC_AUTH_HASH` は **ConoHa と同じ値**（合言葉から作る値なので、どのサーバでも同じ）、`SYNC_READ_HASH` は**控え用に別に作った**読み取り専用トークンの SHA-256、`DATA_DIR` は**公開フォルダの外**（例 `/var/lib/health-sync`。Debian の Apache は初期設定で `.htaccess` を読まないため）。PHP の `post_max_size` は 20MB より大きく（例 `25M`）。
+- アプリの送り方：ConoHa の `put` が 200 のあと、同じバイト列を控えに `put`（`X-Base-Rev: force`＝いつも上書き。控えの版の番号は控えのもの）。`aput`（年ごとの記録）も同じ名前で控えに預ける。控えの失敗は ConoHa の結果を変えない。
+- 送れなかったとき：「送り直し待ち」にして、毎分の見回りで送り直す（失敗が続くときは5分あける。ConoHa に送っていない変更がある間は待つ＝次に ConoHa に送れたときに一緒に送る）。ConoHa が止まっている間は控えも更新されない（控えには、ConoHa に最後に送れた中身が残る）。
+- URL は `https://` だけ（https のアプリから `http://` には送れない。試験用に `http://127.0.0.1`／`localhost` は通す）。CORS は ConoHa と同じ（`ALLOWED_ORIGINS`）。
+- 設定は端末ごと：`_sync.mirror`＝`{url, on, rev, upAt, size, pending, err, errAt, archErr}`（⚙設定 → ☁️同期カードの「🏠 控えのサーバ」）。同期するどの端末にも設定する（設定していない端末が送った版は、その端末からは控えに届かない＝次に設定済みの端末が送るときに届く）。
+- 提案（`propose.php`）は ConoHa だけ（控えには置かない）。
 
 ---
 

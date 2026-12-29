@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.163"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.164"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -1889,7 +1889,7 @@ function updateHeaderDynamic(){
   try{ updateHdrSync(); }catch(_){}
 }
 
-// ☁️ ヘッダーの「未送信」ボタン（v15.163）：同期ONで送っていない変更があるときだけ出す。押すとすぐ送る
+// ☁️ ヘッダーの「未送信」ボタン（v15.164）：同期ONで送っていない変更があるときだけ出す。押すとすぐ送る
 let _hdrSyncSending=false;
 function hdrSyncState(){ try{ const c=getSyncCfg(); if(!c.on||!syncReady()) return null;
     if(_hdrSyncSending||_syncBusy) return "busy"; if(c.conflict) return "conflict"; if(c.dirtyAt) return c.errAt?"err":"dirty"; }catch(_){} return null; }
@@ -1940,7 +1940,7 @@ function headerModeStrip(){
   sw.style.cssText=`flex-shrink:0;font-size:12px;padding:3px 9px;border-radius:8px;cursor:pointer;font-family:inherit;border:1px solid ${col}66;background:transparent;color:${col}`;
   sw.addEventListener('click',e=>{ e.stopPropagation(); state.modeSwitcher=true; render(); });
   row.appendChild(sw);
-  // 📌 今日（ウィジェット）：v15.163 からモードの帯の右端（前はタイトルの行）
+  // 📌 今日（ウィジェット）：v15.164 からモードの帯の右端（前はタイトルの行）
   { const wg=document.createElement('button'); wg.id='hdr-widget'; wg.setAttribute('data-hdrwidget','1'); wg.textContent='📌 今日'; const on=!!state.widget;
     wg.style.cssText=`flex-shrink:0;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;cursor:pointer;font-family:inherit;white-space:nowrap;border:1px solid ${on?'#a78bfa':'#a78bfa66'};background:${on?'#a78bfa22':'transparent'};color:#a78bfa`;
     wg.addEventListener('click',e=>{ e.stopPropagation(); state.viewDate=todayStr(); state.widget=true; render(); });
@@ -2033,7 +2033,7 @@ function renderHeader(){
   setBtn.style.cssText=`margin-left:2px;font-size:11px;font-weight:600;padding:3px 10px;border-radius:10px;cursor:pointer;font-family:inherit;border:1px solid ${_sa?'#38bdf8':'#334155'};background:${_sa?'#0ea5e922':'transparent'};color:${_sa?'#38bdf8':'#94a3b8'}`;
   setBtn.addEventListener('click',()=>{state.tab='設定';state.widget=false;render();});
   titleLeft.appendChild(setBtn);
-  // ☁️ 未送信（v15.163）：前は「📌 今日」があった場所。未送信の変更があるときだけ出し、押すとすぐ送る（📌 今日はモードの帯の右へ）
+  // ☁️ 未送信（v15.164）：前は「📌 今日」があった場所。未送信の変更があるときだけ出し、押すとすぐ送る（📌 今日はモードの帯の右へ）
   const syBtn=document.createElement('button'); syBtn.id='hdr-sync'; syBtn.setAttribute('data-hdrsync','1');
   syBtn.addEventListener('click',()=>hdrSyncTap());
   titleLeft.appendChild(syBtn); setTimeout(()=>{ try{ updateHdrSync(); }catch(_){} },0);
@@ -20580,7 +20580,7 @@ async function syncDecode(buf){
   return JSON.parse(new TextDecoder().decode(data));
 }
 async function syncFetch(a,opt){
-  const c=getSyncCfg(), o=opt||{}, url=(c.url||SYNC_URL_DEFAULT);
+  const c=getSyncCfg(), o=opt||{}, url=(o.url||c.url||SYNC_URL_DEFAULT);   // o.url＝控えのサーバ（v15.163）
   const headers={"X-Sync-Auth":c.auth||"","X-Device":encodeURIComponent(c.device||syncDefaultDevice()),...(o.headers||{})};
   return fetch(`${url}${url.includes("?")?"&":"?"}a=${a}${o.q?"&"+o.q:""}`,{method:o.body?"POST":"GET",headers,body:o.body,cache:"no-store"});
 }
@@ -20607,6 +20607,7 @@ async function syncUpload(force){
       }
       if(!r.ok){ const msg=syncErrMsg(r.status,j); setSyncCfg({err:msg,errAt:Date.now()}); return {ok:false,msg}; }
       setSyncCfg({rev:j.rev,upAt:Date.now(),savedAt:j.savedAt,size:body.length,err:undefined,errAt:undefined,conflict:undefined,dirtyAt:_syncLastChange>startedAt?Date.now():undefined});
+      if(mirrorReady()) mirrorPut(body);   // 🏠 控えのサーバにも同じ中身を送る（待たない・失敗しても ConoHa の結果は変えない）
       return {ok:true,rev:j.rev,merged};
     }
     return {ok:false,msg:"送り直しが続いたため止めました"};
@@ -20679,6 +20680,7 @@ async function syncPutArchive(year,payload){
     const r=await syncFetch("aput",{body,headers:{"Content-Type":"application/octet-stream","X-Archive":`y${year}`}});
     const j=await r.json().catch(()=>({}));
     if(!r.ok) return {ok:false,msg:syncErrMsg(r.status,j)};
+    if(mirrorReady()) mirrorPutArchive(year,body);   // 🏠 控えにも預ける（v15.163）
     return {ok:true,savedAt:j.savedAt};
   }catch(e){ return {ok:false,msg:(e&&e.message)||String(e)}; }
 }
@@ -20704,8 +20706,78 @@ async function syncMergeArchiveInteractive(name){
   catch(e){ state.syncMsg=`⚠ ${(e&&e.message)||e}`; render(); }
 }
 function fmtSyncTime(t){ const d=new Date(t); if(isNaN(d)) return ""; return `${d.getMonth()+1}/${d.getDate()} ${hhmm(d.getHours(),d.getMinutes())}`; }
+// ── 🏠 控えのサーバ（自宅など・v15.163） ──
+// ConoHa に送れたら（put が通ったら）、同じ中身（暗号化したまま）を控えの sync.php にも送る（X-Base-Rev: force＝いつも上書き）。
+// 控えは「ConoHa が止まったときに Muse が読む予備」。アプリが読み込む・混ぜる相手は ConoHa だけ（版の番号も ConoHa のもの）。
+// 認証は同じ X-Sync-Auth（合言葉から作る値は どのサーバでも同じ。控えの sync.php にも「サーバに貼る値」を貼る）。
+// 設定は端末ごと：_sync.mirror＝{url, on, rev, upAt, size, pending, err, errAt, archErr}
+let _mirrorBusy=false;
+function mirrorCfg(){ const m=getSyncCfg().mirror; return (m&&typeof m==="object")?m:{}; }
+function setMirrorCfg(patch){ const m={...mirrorCfg(),...patch}; Object.keys(m).forEach(k=>{ if(m[k]===undefined) delete m[k]; }); setSyncCfg({mirror:m}); return m; }
+function mirrorReady(){ const m=mirrorCfg(); return !!(m.on&&m.url&&syncReady()); }
+// https のページからは http:// に送れない（ブラウザが止める）。試験用に 127.0.0.1 / localhost だけは http も通す
+function mirrorUrlOk(u){ return /^https:\/\/[^\s\/]+\/\S*$/.test(u)||/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/\S*$/.test(u); }
+function mirrorFetch(a,opt){ return syncFetch(a,{...(opt||{}),url:mirrorCfg().url}); }
+async function mirrorPut(body){
+  if(!mirrorReady()) return {ok:false,msg:"控えのサーバが未設定です"};
+  if(_mirrorBusy){ setMirrorCfg({pending:true}); return {ok:false,msg:"控えに送っている途中です"}; }   // 次の見回りで送り直す
+  _mirrorBusy=true; setMirrorCfg({pending:true});   // 先に「送り直し待ち」にしておく（送る途中で画面が閉じられても、次に開いたとき送り直す）
+  try{
+    const r=await mirrorFetch("put",{body,headers:{"Content-Type":"application/octet-stream","X-Base-Rev":"force"}});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){ const msg=syncErrMsg(r.status,j); setMirrorCfg({pending:true,err:msg,errAt:Date.now()}); return {ok:false,msg}; }
+    setMirrorCfg({rev:j.rev,upAt:Date.now(),size:body.length,pending:undefined,err:undefined,errAt:undefined}); return {ok:true,rev:j.rev};
+  }catch(e){ const msg=`控えに送れませんでした（${(e&&e.message)||e}）`; setMirrorCfg({pending:true,err:msg,errAt:Date.now()}); return {ok:false,msg}; }
+  finally{ _mirrorBusy=false; }
+}
+async function mirrorSendNow(){ try{ const p=buildBackupPayload(); p._syncStamps=getSyncStamps(); return await mirrorPut(await syncEncode(p)); }catch(e){ return {ok:false,msg:(e&&e.message)||String(e)}; } }
+function mirrorPutArchive(year,body){
+  return mirrorFetch("aput",{body,headers:{"Content-Type":"application/octet-stream","X-Archive":`y${year}`}})
+    .then(r=>{ setMirrorCfg({archErr:r.ok?undefined:`${year}年の記録を控えに預けられませんでした（${r.status}）`}); return r.ok; })
+    .catch(e=>{ setMirrorCfg({archErr:`${year}年の記録を控えに預けられませんでした（${(e&&e.message)||e}）`}); return false; });
+}
+// 毎分：控えに送れていない分があれば送り直す（失敗が続くときは5分あける）。
+// この端末に ConoHa へ送っていない変更があるときは待つ（ConoHa に送れたときに一緒に送られる）
+function mirrorTick(now){
+  const m=mirrorCfg(), c=getSyncCfg();
+  if(!mirrorReady()||!m.pending||_mirrorBusy||_syncBusy||c.dirtyAt||c.conflict||state.viewingBackup) return;
+  if(typeof navigator!=="undefined"&&navigator.onLine===false) return;
+  if(m.errAt&&now-m.errAt<5*60000) return;
+  mirrorSendNow().then(()=>{ if(state.tab==="設定") render(); });
+}
+function renderMirrorBox(inp,bigBtn){
+  const m=mirrorCfg(), box=div({style:{padding:"10px 12px",borderRadius:"10px",border:"1px solid #334155",marginBottom:"9px"}}); box.setAttribute('data-mirror','1');
+  box.appendChild(div({style:{fontSize:"12px",fontWeight:700,color:"#cbd5e1",marginBottom:"4px"}},"🏠 控えのサーバ（自宅など・任意）"));
+  box.appendChild(div({style:{fontSize:"10px",color:"#64748b",lineHeight:1.6,marginBottom:"7px"}},"ConoHa に送れたら、同じ中身（暗号化したまま）を控えの sync.php にも送ります。控えは ConoHa が止まったときの予備で、アプリが読み込むのは ConoHa だけです。控えの sync.php にも、上の「サーバに貼る値」を同じように貼ってください。URL は https:// で始まるもの（家の中の http:// には送れません）。同期する端末ごとに設定します。"));
+  const ur=inp("控えの sync.php のURL（https://…）","url",m.url||"","mirror-url"); box.appendChild(ur);
+  box.appendChild(bigBtn(m.url?"💾 URLを変える":"💾 このURLを控えにする",'#a5b4fc',async()=>{
+    const u=(ur.value||"").trim();
+    if(!u){ setMirrorCfg({url:undefined,on:false,pending:undefined,err:undefined,errAt:undefined}); state.syncMsg="✅ 控えのサーバを使わないようにしました"; render(); return; }
+    if(!mirrorUrlOk(u)){ state.syncMsg="⚠ 控えのURLは https:// で始めてください（https のアプリから http:// には送れません）"; render(); return; }
+    setMirrorCfg({url:u,on:true,pending:true,err:undefined,errAt:undefined,rev:undefined,upAt:undefined});
+    state.syncMsg="⏳ 控えに送っています…"; render();
+    const r=await mirrorSendNow(); state.syncMsg=r.ok?`✅ 控えに送りました（控えの版${r.rev}）。これからは ConoHa に送るたびに控えにも送ります`:`⚠ 控えのURLを保存しました。ただし送れませんでした：${r.msg}`; render(); },"mirror-save"));
+  if(m.url){
+    const line=(l,v,col)=>div({style:{display:"flex",justifyContent:"space-between",gap:"8px",fontSize:"11px",color:"#94a3b8",marginBottom:"3px"}},[span({},l),span({style:{color:col||"#e2e8f0",textAlign:"right"}},v)]);
+    box.appendChild(line("控えに送る",m.on?"ON":"OFF（止めています）",m.on?"#86efac":"#fbbf24"));
+    box.appendChild(line("最後に控えに送った",m.upAt?`${fmtSyncTime(m.upAt)}（控えの版${m.rev}）`:"まだ"));
+    if(m.pending&&m.on) box.appendChild(line("送り直し待ち","あり（1分ごとに送り直します）","#fbbf24"));
+    if(m.err) box.appendChild(div({style:{fontSize:"11px",color:"#fbbf24",margin:"3px 0 5px",lineHeight:1.6}},`⚠ ${m.err}`));
+    if(m.archErr) box.appendChild(div({style:{fontSize:"11px",color:"#fbbf24",margin:"3px 0 5px",lineHeight:1.6}},`⚠ ${m.archErr}`));
+    box.appendChild(bigBtn(m.on?"⏸ 控えに送るのを止める":"▶ 控えに送るのを再開する","#94a3b8",()=>{ setMirrorCfg({on:!m.on,pending:!m.on?true:m.pending}); state.syncMsg=null; render(); },"mirror-on"));
+    if(m.on){
+      box.appendChild(bigBtn("🏠 控えに今すぐ送る","#22c55e",async()=>{ state.syncMsg="⏳ 控えに送っています…"; render(); const r=await mirrorSendNow(); state.syncMsg=r.ok?`✅ 控えに送りました（控えの版${r.rev}）`:`⚠ ${r.msg}`; render(); },"mirror-up"));
+      box.appendChild(bigBtn("🔌 控えの接続を確かめる","#a5b4fc",async()=>{ state.syncMsg="⏳ 控えを確かめています…"; render();
+        try{ const r=await mirrorFetch("meta"); const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(syncErrMsg(r.status,j));
+          state.syncMsg=j.rev?`✅ 控えにつながりました。控えの最新は 版${j.rev}（${j.device||"?"}・${fmtSyncTime(j.savedAt)}）です`:"✅ 控えにつながりました。控えはまだ空です"; }
+        catch(e){ state.syncMsg=`⚠ 控え：${(e&&e.message)||e}`; } render(); },"mirror-check"));
+    }
+  }
+  return box;
+}
 // 毎分：変更があってから2分たったら送る（失敗が続くときは5分あける）
 function syncAutoTick(now){
+  mirrorTick(now);
   const c=getSyncCfg();
   if(!c.on||!syncReady()||!c.dirtyAt||c.conflict||_syncBusy||state.viewingBackup) return;
   if(typeof navigator!=="undefined"&&navigator.onLine===false) return;
@@ -21029,6 +21101,7 @@ function renderSyncPanel(){
     try{ const m=await syncMeta(); state.syncMsg=m.rev?`✅ つながりました。サーバの最新は 版${m.rev}（${m.device||"?"}・${fmtSyncTime(m.savedAt)}）です${(getSyncCfg().rev||0)<m.rev?"。この端末より新しいので「サーバから読み込む」で取り込めます":""}`:"✅ つながりました。サーバはまだ空です。「今すぐ送る」で預けてください"; }
     catch(e){ state.syncMsg=`⚠ ${(e&&e.message)||e}`; } render(); },"check"));
   if(msg) card.appendChild(msg);
+  card.appendChild(renderMirrorBox(inp,bigBtn));   // 🏠 控えのサーバ（v15.163）
   // 過去の版
   { const open=!!state.syncHistOpen; const hb=btn({style:{width:"100%",padding:"7px",marginBottom:"7px",borderRadius:"8px",border:"1px solid #334155",background:"transparent",color:"#94a3b8",fontSize:"12px",cursor:"pointer",fontFamily:"inherit"}},open?"▲ 過去の版を閉じる":"🕘 サーバの過去の版（直近50・1日1つを30日・1か月に1つを12か月）");
     hb.setAttribute('data-syncbtn','hist'); hb.addEventListener('click',async()=>{ if(open){ state.syncHistOpen=false; render(); return; } state.syncHistOpen=true; state.syncHist=null; render();
