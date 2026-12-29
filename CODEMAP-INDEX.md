@@ -1,6 +1,6 @@
 # CODEMAP-INDEX — health.html の関数・区切りの一覧（自動生成）
 
-> **手で直さない。** `node tools/codemap-index.js` で作り直す（v15.162 時点・トップレベルの関数 1304 個）。
+> **手で直さない。** `node tools/codemap-index.js` で作り直す（v15.163 時点・トップレベルの関数 1314 個）。
 > 仕組みの説明は [CODEMAP.md](./CODEMAP.md)。行番号は作った時点のもの。ずれていたら関数名で検索する。
 > 説明は、その関数のすぐ上の1行コメント（無ければ空）。
 
@@ -1642,82 +1642,95 @@
 - 20562: `syncFetch`
 - 20567: `syncErrMsg`
 - 20569: `syncUpload` — 今のデータを送る。force＝別の端末の新しいデータがあっても、この端末の内容で上書きする（前の版はサーバに残る）
-- 20596: `syncMeta`
-- 20598: `syncDownload` — サーバのデータ（id があればその版）を取ってきて、中身を返す
-- 20606: `syncMergeFromServer`
-- 20623: `syncApply` — asChange＝この端末の変更として扱う（過去の版に戻したとき：戻した所に今の時刻を付けて、次に送ると他の端末でも勝つ）
-- 20641: `syncPullInteractive`
-- 20655: `syncPutArchive` — 年ごとに書き出した記録（アーカイブ）を ConoHa にも預ける（版とは別の、消えない場所。暗号化は同じ）
-- 20665: `syncListArchives`
-- 20666: `syncGetArchive`
-- 20672: `syncViewRemote` — ConoHa の過去の版・年ごとの記録を「見るだけ」で開く
-- 20678: `syncMergeArchiveInteractive`
-- 20686: `fmtSyncTime`
-- 20688: `syncAutoTick` — 毎分：変更があってから2分たったら送る（失敗が続くときは5分あける）
-- 20697: `syncCheckRemote` — 開いたとき・画面に戻ったとき：サーバの方が新しければ読み込む（この端末に送っていない変更があれば聞く）
-- 20713: `syncPeriodicCheck`
+- 20597: `syncMeta`
+- 20599: `syncDownload` — サーバのデータ（id があればその版）を取ってきて、中身を返す
+- 20607: `syncMergeFromServer`
+- 20624: `syncApply` — asChange＝この端末の変更として扱う（過去の版に戻したとき：戻した所に今の時刻を付けて、次に送ると他の端末でも勝つ）
+- 20642: `syncPullInteractive`
+- 20656: `syncPutArchive` — 年ごとに書き出した記録（アーカイブ）を ConoHa にも預ける（版とは別の、消えない場所。暗号化は同じ）
+- 20667: `syncListArchives`
+- 20668: `syncGetArchive`
+- 20674: `syncViewRemote` — ConoHa の過去の版・年ごとの記録を「見るだけ」で開く
+- 20680: `syncMergeArchiveInteractive`
+- 20688: `fmtSyncTime`
 
-## 📨 Claude からの提案（限定書き込み・v15.78）：Muse が propose.php に置いた暗号化され…（20731行〜）
+### 🏠 控えのサーバ（自宅など・v15.163）（20689行〜）
 
-- 20739: `propUrl`
-- 20740: `propFetch`
-- 20744: `propLoad`
-- 20745: `propSave`
-- 20746: `getPropCache`
-- 20747: `getPropDone`
-- 20748: `markPropDone`
-- 20750: `propPeriodKeyOk` — 期間キーがアプリの形か（pkParse で読めて、中身も正しい）
-- 20761: `_propStr`
-- 20762: `_propInt`
-- 20764: `propCheckOp` — 1つの op を確かめて、受け付ける項目だけにした形を返す（だめなら {err}）。dup＝もうあるので反映しない
-- 20810: `propShopDup` — 買物リストに同じ文面の、まだ買っていない項目があるか
-- 20812: `propValidate` — 提案全体を確かめる → {ok, ops:[{op,dup}], reason, err}
-- 20825: `propRefresh` — サーバの保留中の一覧を見て、新しい提案を取ってくる（同期のついで）
-- 20849: `propItems` — 表示用：今のデータで確かめ直した提案の一覧（反映待ち）と、読めない・形が違うもの
-- 20855: `propPickedColor` — 🎨 提案の予定に自分で選んだ色（提案ID→操作の番号→色。端末の中だけ・決めたら消す）（v15.94）
-- 20856: `propDecide`
-- 20898: `propDeleteBad`
-- 20905: `propOpText` — 提案の1つの操作を読みやすく
-- 20915: `proposalsCard` — ホームの「📨 Claude からの提案」カード（反映待ちがあるときだけ）
-- 20956: `renderSyncPanel` — ⚙設定のカード
-- 21075: `importData`
-- 21098: `backupSummary`
-- 21111: `applyBackupPayload` — バックアップの中身を今のデータに反映する（手動の読込と ☁️ConoHa から読み込むで共通。今のデータは上書き）
+- 20695: `mirrorCfg`
+- 20696: `setMirrorCfg`
+- 20697: `mirrorReady`
+- 20699: `mirrorUrlOk` — https のページからは http:// に送れない（ブラウザが止める）。試験用に 127.0.0.1 / localhost だけは http も通す
+- 20700: `mirrorFetch`
+- 20701: `mirrorPut`
+- 20713: `mirrorSendNow`
+- 20714: `mirrorPutArchive`
+- 20721: `mirrorTick` — この端末に ConoHa へ送っていない変更があるときは待つ（ConoHa に送れたときに一緒に送られる）
+- 20728: `renderMirrorBox`
+- 20759: `syncAutoTick` — 毎分：変更があってから2分たったら送る（失敗が続くときは5分あける）
+- 20769: `syncCheckRemote` — 開いたとき・画面に戻ったとき：サーバの方が新しければ読み込む（この端末に送っていない変更があれば聞く）
+- 20785: `syncPeriodicCheck`
 
-### バックアップの閲覧（読み取り専用・現在のデータは上書きしない）（21194行〜）
+## 📨 Claude からの提案（限定書き込み・v15.78）：Muse が propose.php に置いた暗号化され…（20803行〜）
 
-- 21196: `viewBackupFile`
-- 21206: `viewBackupPayload` — バックアップの中身を「見るだけ」で開く（今のデータは保存も上書きもしない）。ファイルからと ☁️ConoHa から（過去の版・年ごとの記録）で共通
-- 21261: `exitBackupView`
-- 21270: `renderAddNapModal`
-- 21319: `renderAddAwakeModal`
-- 21361: `recentMedNames` — 過去に記録した薬名（よく使う候補）
-- 21368: `renderAddMedModal`
-- 21418: `renderTemptationModal` — 🚪 外に飲みに行きたくなったら押す「踏みとどまりボタン」
-- 21552: `renderAddEjacModal`
-- 21614: `renderEditSessionModal`
-- 21665: `renderCustomTodoModal`
-- 21973: `renderEditCheckTimeModal`
+- 20811: `propUrl`
+- 20812: `propFetch`
+- 20816: `propLoad`
+- 20817: `propSave`
+- 20818: `getPropCache`
+- 20819: `getPropDone`
+- 20820: `markPropDone`
+- 20822: `propPeriodKeyOk` — 期間キーがアプリの形か（pkParse で読めて、中身も正しい）
+- 20833: `_propStr`
+- 20834: `_propInt`
+- 20836: `propCheckOp` — 1つの op を確かめて、受け付ける項目だけにした形を返す（だめなら {err}）。dup＝もうあるので反映しない
+- 20882: `propShopDup` — 買物リストに同じ文面の、まだ買っていない項目があるか
+- 20884: `propValidate` — 提案全体を確かめる → {ok, ops:[{op,dup}], reason, err}
+- 20897: `propRefresh` — サーバの保留中の一覧を見て、新しい提案を取ってくる（同期のついで）
+- 20921: `propItems` — 表示用：今のデータで確かめ直した提案の一覧（反映待ち）と、読めない・形が違うもの
+- 20927: `propPickedColor` — 🎨 提案の予定に自分で選んだ色（提案ID→操作の番号→色。端末の中だけ・決めたら消す）（v15.94）
+- 20928: `propDecide`
+- 20970: `propDeleteBad`
+- 20977: `propOpText` — 提案の1つの操作を読みやすく
+- 20987: `proposalsCard` — ホームの「📨 Claude からの提案」カード（反映待ちがあるときだけ）
+- 21028: `renderSyncPanel` — ⚙設定のカード
+- 21148: `importData`
+- 21171: `backupSummary`
+- 21184: `applyBackupPayload` — バックアップの中身を今のデータに反映する（手動の読込と ☁️ConoHa から読み込むで共通。今のデータは上書き）
 
-### 🕒 モードの時間を直すモーダル（22006行〜）
+### バックアップの閲覧（読み取り専用・現在のデータは上書きしない）（21267行〜）
 
-### 🕒 モードの時間を挿入するモーダル（22009行〜）
+- 21269: `viewBackupFile`
+- 21279: `viewBackupPayload` — バックアップの中身を「見るだけ」で開く（今のデータは保存も上書きもしない）。ファイルからと ☁️ConoHa から（過去の版・年ごとの記録）で共通
+- 21334: `exitBackupView`
+- 21343: `renderAddNapModal`
+- 21392: `renderAddAwakeModal`
+- 21434: `recentMedNames` — 過去に記録した薬名（よく使う候補）
+- 21441: `renderAddMedModal`
+- 21491: `renderTemptationModal` — 🚪 外に飲みに行きたくなったら押す「踏みとどまりボタン」
+- 21625: `renderAddEjacModal`
+- 21687: `renderEditSessionModal`
+- 21738: `renderCustomTodoModal`
+- 22046: `renderEditCheckTimeModal`
 
-- 22011: `openModeInsert` — 記録し忘れた時間を後から埋めたり、長いモードの途中に別のモードを差し込む。
-- 22024: `renderModeCheckModal` — 🩺 モードの記録の点検：見つかった問題をひとつずつ、どう直すか選ぶ
-- 22095: `renderModeInsertModal`
-- 22183: `openModeTimeEdit`
-- 22192: `renderModeTimeModal`
-- 22322: `renderEditTimerModal`
+### 🕒 モードの時間を直すモーダル（22079行〜）
 
-## 起動（22373行〜）
+### 🕒 モードの時間を挿入するモーダル（22082行〜）
 
-### 入力画面（モーダル）の外側を押したとき（v15.129）（22406行〜）
+- 22084: `openModeInsert` — 記録し忘れた時間を後から埋めたり、長いモードの途中に別のモードを差し込む。
+- 22097: `renderModeCheckModal` — 🩺 モードの記録の点検：見つかった問題をひとつずつ、どう直すか選ぶ
+- 22168: `renderModeInsertModal`
+- 22256: `openModeTimeEdit`
+- 22265: `renderModeTimeModal`
+- 22395: `renderEditTimerModal`
 
-- 22411: `isTypingEl`
+## 起動（22446行〜）
 
-### 入力中は、同期などの裏の描き直しを待つ（v15.129）（22418行〜）
+### 入力画面（モーダル）の外側を押したとき（v15.129）（22479行〜）
 
-- 22421: `isEditingNow`
-- 22422: `bgRender`
-- 22480: `updateNowLine` — 現在時刻ラインだけを再描画なしで自動更新（30秒ごと）
+- 22484: `isTypingEl`
+
+### 入力中は、同期などの裏の描き直しを待つ（v15.129）（22491行〜）
+
+- 22494: `isEditingNow`
+- 22495: `bgRender`
+- 22553: `updateNowLine` — 現在時刻ラインだけを再描画なしで自動更新（30秒ごと）

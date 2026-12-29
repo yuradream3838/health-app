@@ -12,6 +12,7 @@
 - データは **localStorage のみ**（サーバDBなし）。キー接頭辞 `health_v2`。
 - AIは外部プロキシ **`api.php`（ConoHa上）経由で Gemini** を呼ぶ。
 - ☁️ 同期（任意）：**`sync.php`（ConoHa上）**に、端末の中で暗号化したデータを預ける（PCなど別の端末で読み込む）。契約は API.md 11章。
+- 🏠 控えのサーバ（任意・v15.163〜）：ConoHa に送れたら、同じ暗号文を**自宅サーバーの `sync.php`** にも送る（ConoHa が主・控えは Muse の予備）。契約は API.md 11-5、置き方は `server/HOME-SERVER.md`。
 - 📨 提案（任意）：**`propose.php`（ConoHa上）**に Muse が置いた提案（目標・予定・実績の追加だけ。買物リストの追加は v15.142 で受け付けなくした）を、アプリが確かめて本人の承認で反映する。契約は API.md 12章。
 - 配信は **GitHub Pages**（`https://yuradream3838.github.io`）。
 

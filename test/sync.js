@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ☁️ ConoHa 同期の結合テスト（v15.69・双方向 v15.70・sync.php v2.1 の読み取り専用トークン・propose.php の提案 v15.78）：本物の server/sync.php.example を PHP の組み込みサーバで動かし、
+// ☁️ ConoHa 同期の結合テスト（v15.69・双方向 v15.70・sync.php v2.1 の読み取り専用トークン・propose.php の提案 v15.78・🏠 控えのサーバ v15.163）：本物の server/sync.php.example を PHP の組み込みサーバで動かし、
 // スマホ・PC の2つの端末（別々のブラウザ）で、設定 → 送る → PCで読み込む → 自動で届く → 両方で記録したとき自動で混ぜる（新しいほうが残る）
 // → 過去の版に戻す → 合言葉違い・サーバの中身が暗号化されていること を確かめる。
 // php が無い環境では SKIP（終了コード0）。実行: node test/sync.js
@@ -266,6 +266,42 @@ const EXE = findChromium();
     const blob = Buffer.from(await (await fetch(URL + '?a=get', { headers: H })).arrayBuffer());
     r.roEncrypted = blob.slice(0, 3).toString() === 'HS1' && !blob.includes(Buffer.from('PCで記録'));
   }
+  // ── 🏠 控えのサーバ（v15.163）：ConoHa に送れたら控えにも同じ中身が届く・控えが止まっていても ConoHa は通る・あとで送り直す ──
+  //    控えの sync.php は保存先（DATA_DIR）を公開フォルダの外に向けた形（自宅サーバーの置き方と同じ）
+  {
+    const HOME = path.join(SRV, 'home'), HDATA = path.join(SRV, 'home_data'); fs.mkdirSync(HOME);
+    const homePhp = tpl.replace("'ここにアプリの「サーバに貼る値」を貼る'", `'${hash}'`).replace("const DATA_DIR        = __DIR__ . '/sync_data';", `const DATA_DIR        = ${JSON.stringify(HDATA)};`);
+    fs.writeFileSync(path.join(HOME, 'sync.php'), homePhp);
+    const MURL = `http://127.0.0.1:${PORT}/home/sync.php`;
+    const setUrl = (u) => A.evaluate(u => { state.tab = '設定'; render(); document.querySelector('[data-syncin="mirror-url"]').value = u; }, u);
+    const hmeta = () => { try { return JSON.parse(fs.readFileSync(path.join(HDATA, 'meta.json'), 'utf8')); } catch (_) { return { rev: 0 }; } };
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    await A.evaluate(() => { state.tab = '設定'; state.syncArchOpen = false; render(); });
+    r.mirBox = await A.evaluate(() => !!document.querySelector('[data-mirror]'));
+    await setUrl('http://192.168.0.98/health/sync.php'); r.mirHttp = await click(A, 'mirror-save');
+    await setUrl(MURL); r.mirSave = await click(A, 'mirror-save');
+    r.mirFirst = hmeta().rev === 1 && fs.readFileSync(path.join(HDATA, 'hist/1.bin')).slice(0, 3).toString() === 'HS1' && !fs.existsSync(path.join(HOME, 'sync_data'));
+    // ConoHa に送る → 控えにも同じバイト列が届く
+    await A.evaluate(() => { setDaily(todayStr(), { water: 2.7 }); }); await wait(900); r.mirUp = await click(A, 'up'); await wait(1200);
+    const cm = JSON.parse(fs.readFileSync(path.join(SRV, 'sync_data/meta.json'), 'utf8'));
+    r.mirSame = hmeta().rev === 2 && Buffer.compare(fs.readFileSync(path.join(HDATA, 'hist/2.bin')), fs.readFileSync(path.join(SRV, `sync_data/hist/${cm.rev}.bin`))) === 0;
+    // 控えが止まっている → ConoHa にはふつうに送れる・控えは「送り直し待ち」
+    fs.renameSync(path.join(HOME, 'sync.php'), path.join(HOME, 'sync.off'));
+    await A.evaluate(() => { setDaily(todayStr(), { water: 2.8 }); }); await wait(900); r.mirDownUp = await click(A, 'up'); await wait(1200);
+    r.mirPending = await A.evaluate(() => { const m = mirrorCfg(); return `${!!m.pending}|${/控えに送れませんでした|見つかりません/.test(m.err || '')}|${!!document.querySelector('[data-mirror]').textContent.match(/送り直し待ち/)}`; });
+    // 5分たつ前は送り直さない → たったら送り直す（そのときの中身＝ConoHa と同じ）
+    fs.renameSync(path.join(HOME, 'sync.off'), path.join(HOME, 'sync.php')); await wait(600);
+    await A.evaluate(() => mirrorTick(Date.now())); await wait(1200); const early = hmeta().rev;
+    await A.evaluate(() => { setMirrorCfg({ errAt: Date.now() - 6 * 60000 }); mirrorTick(Date.now()); }); await wait(1500);
+    r.mirRetry = `${early}|${hmeta().rev}|${await A.evaluate(() => `${!!mirrorCfg().pending}|${!!mirrorCfg().err}`)}`;
+    // 年ごとの記録も控えに預ける
+    await A.evaluate(async () => { await syncPutArchive(1998, { kind: 'archive', year: 1998, logs: [], dailies: [] }); }); await wait(1000);
+    r.mirArch = fs.existsSync(path.join(HDATA, 'archive/y1998.bin')) && fs.existsSync(path.join(SRV, 'sync_data/archive/y1998.bin'));
+    // 止める → ConoHa に送っても控えには送らない
+    r.mirOff = await A.evaluate(() => { document.querySelector('[data-syncbtn="mirror-on"]').click(); return mirrorReady(); });
+    const before = hmeta().rev; await A.evaluate(() => { setDaily(todayStr(), { water: 2.9 }); }); await wait(900); await click(A, 'up'); await wait(1000);
+    r.mirOffNoSend = hmeta().rev === before;
+  }
   // ── 📨 提案（propose.php・v15.78）：Muse の代わりに Node で暗号化した提案を置き、アプリで 反映／却下／読めないものを消す ──
   {
     const PURL = URL.replace('sync.php', 'propose.php');
@@ -354,6 +390,8 @@ const EXE = findChromium();
     && /^true\|2\|1$/.test(r.archAgain) && r.keep114 === 'true|false|2.3|true|2.3' && r.keep114B === '2.3|true' && r.keep114R === '2.3|true|false' && r.keep114F === 'true|false|true' && r.keep114FA === '0.9|false' && r.revView === 'true|0'
     && /^200\|\d+\|true\|true\|true\|true$/.test(r.keep)
     && r.ro === '200,200,200,200,200,403,403' && r.roNoWrite && r.roEncrypted
+    && r.mirBox && /https:\/\/ で始めて/.test(r.mirHttp) && /控えに送りました（控えの版1）/.test(r.mirSave) && r.mirFirst && /送りました/.test(r.mirUp) && r.mirSame
+    && /送りました/.test(r.mirDownUp) && r.mirPending === 'true|true|true' && r.mirRetry === '2|3|false|false' && r.mirArch && r.mirOff === false && r.mirOffNoSend
     && r.propAuth === '403,403,401' && r.propHt && r.propShow === '2|true|true' && r.propOk === 'true|true|true|true|true' && r.propB === 'true|true'
     && r.propNg === 'false|true' && r.propDup === 'true|1' && r.propBad === 0 && r.propLeft === 0 && r.propOnce === false
     && /^true\|3\|true$/.test(r.shopShow) && r.shopOk === '牛乳' && r.shopBadClean === 0
