@@ -340,6 +340,21 @@ const EXE = findChromium();
     // 読めない提案を消す → サーバの保留は空に
     r.propBad = await A.evaluate(async () => { window.confirm = () => true; await propDeleteBad(); return propItems().bad.length; });
     r.propLeft = (await (await fetch(PURL + '?a=plist', { headers: { 'X-Sync-Auth': PROP_TOKEN } })).json()).items.length;
+    // ↩️ 取り下げ（propose.php v1.2・v15.165）：提案トークンで取り下げ → アプリは表示から外し、反映もしない。もう無いものは 404・GET は 405
+    {
+      const W1 = await put(enc({ v: 1, ops: [mkSched('取り下げる予定', 15)] })), W2 = await put(enc({ v: 1, ops: [mkSched('反映前に取り下げ', 16)] }));
+      await A.evaluate(async () => { await propRefresh(true); });
+      const wd = async (id, m) => (await fetch(PURL + `?a=pwithdraw&id=${id}`, { method: m || 'POST', headers: { 'X-Sync-Auth': PROP_TOKEN } })).status;
+      const st = [await wd(W1, 'GET'), await wd(W1), await wd(W1), await wd('bad id!')].join(',');
+      const lj = await (await fetch(PURL + '?a=plist', { headers: { 'X-Sync-Auth': PROP_TOKEN } })).json();
+      r.propWd = `${st}|${!lj.items.some(x => x.id === W1)}|${(lj.withdrawn || []).includes(W1)}`;
+      r.propWdApp = await A.evaluate(async ([W1, W2]) => { let t = ''; const ost = window.showToast; window.showToast = m => { t += m + ';'; };
+        await propRefresh(true); const gone1 = !propItems().good.some(x => x.id === W1), still2 = propItems().good.some(x => x.id === W2);
+        return { gone1, still2, t, t0: t }; }, [W1, W2]);
+      await wd(W2);   // アプリはまだ持っている（見回りの前）→ 反映を押しても反映しない
+      r.propWdDecide = await A.evaluate(async W2 => { let t = ''; window.showToast = m => { t += m + ';'; }; await propDecide(W2, true);
+        return `${(state.schedule['2026-12-20'] || []).some(e => e.title === '反映前に取り下げ')}|${/取り下げられました/.test(t)}|${getPropCache().items.some(x => x.id === W2)}`; }, W2);
+    }
     // 二重に反映しない：処理済みの ID は、サーバに残っていても表示しない
     r.propOnce = await A.evaluate(async P1 => { const c = getPropCache(); c.items.push({ id: P1, at: '', p: { v: 1, ops: [] } }); propSave('_propcache', c); return propItems().good.some(x => x.id === P1); }, P1);
     // 🛒 買物リストへの追加（shopping.add・v15.79）：未購入の同じ物は足さない・買った物は足す・分類なしは食品・同じ提案の中の重複は1つ・分類違いは読めない側
@@ -393,7 +408,7 @@ const EXE = findChromium();
     && r.mirBox && /https:\/\/ で始めて/.test(r.mirHttp) && /控えに送りました（控えの版1）/.test(r.mirSave) && r.mirFirst && /送りました/.test(r.mirUp) && r.mirSame
     && /送りました/.test(r.mirDownUp) && r.mirPending === 'true|true|true' && r.mirRetry === '2|3|false|false' && r.mirArch && r.mirOff === false && r.mirOffNoSend
     && r.propAuth === '403,403,401' && r.propHt && r.propShow === '2|true|true' && r.propOk === 'true|true|true|true|true' && r.propB === 'true|true'
-    && r.propNg === 'false|true' && r.propDup === 'true|1' && r.propBad === 0 && r.propLeft === 0 && r.propOnce === false
+    && r.propNg === 'false|true' && r.propDup === 'true|1' && r.propBad === 0 && r.propLeft === 0 && r.propOnce === false && r.propWd === '405,200,404,400|true|true' && r.propWdApp.gone1 && r.propWdApp.still2 && /1件 取り下げられました/.test(r.propWdApp.t) && r.propWdDecide === 'false|true|false'
     && /^true\|3\|true$/.test(r.shopShow) && r.shopOk === '牛乳' && r.shopBadClean === 0
     && /合言葉がサーバと合いません/.test(r.wrong) && errs.length === 0;
   console.log(ok ? '✓ 同期テスト PASS' : '✗ 同期テスト FAIL', errs); await b.close(); php.kill(); fs.rmSync(SRV, { recursive: true, force: true }); process.exit(ok ? 0 : 1);

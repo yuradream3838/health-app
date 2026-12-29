@@ -1,6 +1,6 @@
 <?php
 // ─────────────────────────────────────────────────────────────
-// 体調管理 ☁️ 「限定書き込み提案」受け箱（propose.php） v1.1
+// 体調管理 ☁️ 「限定書き込み提案」受け箱（propose.php） v1.2
 //
 // Muse がアプリ本体のデータ（sync.php の put）には一切触らず、
 // 「目標の追加・変更」「予定の追加」の提案だけを置くための専用入口。
@@ -15,7 +15,7 @@
 //      SHA-256 を貼る。提案トークンは読み取り専用トークンとは別のもの
 //   4. 提案は sync_data/proposals/ に保存される（sync.php が作る
 //      sync_data/.htaccess で外からは読めない）
-// ・提案トークンでできるのは「提案を作る」「保留中の一覧を見る」だけ。
+// ・提案トークンでできるのは「提案を作る」「保留中の一覧を見る」「まだ決まっていない提案を取り下げる（v1.2）」だけ。
 //   本体データの読み書きは一切できない。漏れても被害は提案の迷惑投稿までで、
 //   無効化は PROP_CREATE_HASH を空にするだけ（端末側に影響なし）。
 // ・提案の取得（pget）と削除（pdel）は本物の認証値でだけ通す（アプリ用）。
@@ -30,7 +30,7 @@ const PROP_CREATE_HASH = '';   // 提案トークンの SHA-256（空なら提�
 const ALLOWED_ORIGINS  = ['https://yuradream3838.github.io'];
 const PROP_DIR         = __DIR__ . '/sync_data/proposals';
 const MAX_BYTES        = 2 * 1024 * 1024;  // v1.1：実績（actual.add）だけの一括取り込み（3000件まで）のため 64KB→2MB。圧縮（HS1 の圧縮フラグ）推奨
-const EXPIRE_DAYS      = 14;               // 保留の期限
+const EXPIRE_DAYS      = 14;               // 保留の期限（取り下げの記録も同じ日数だけ残す）
 
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 if (in_array($origin, ALLOWED_ORIGINS, true)) {
@@ -124,9 +124,32 @@ if ($a === 'pcreate') {
   out(200, ['id' => $id, 'createdAt' => $now]);
 }
 
-// 保留中の一覧（本物・提案トークンのどちらでも。中身は返さない）
+// 取り下げの記録（v1.2）：[{id, at}]。EXPIRE_DAYS を過ぎたものは捨てる
+$wdFile = PROP_DIR . '/withdrawn.json';
+function readWithdrawn($f) { $cut = time() - EXPIRE_DAYS * 86400;
+  return array_values(array_filter(readIndex($f), function ($it) use ($cut) { $t = strtotime($it['at'] ?? ''); return $t !== false && $t >= $cut; })); }
+
+// 保留中の一覧（本物・提案トークンのどちらでも。中身は返さない）。withdrawn は取り下げた提案の ID（v1.2）
 if ($a === 'plist') {
-  out(200, ['items' => pruneIndex($indexFile)]);
+  out(200, ['items' => pruneIndex($indexFile), 'withdrawn' => array_map(function ($it) { return $it['id']; }, readWithdrawn($wdFile))]);
+}
+
+// 提案を取り下げる（v1.2）：置いた側（提案トークン）が、まだ決まっていない提案を消す。本物の認証でも通す
+if ($a === 'pwithdraw') {
+  if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') out(405, ['error' => 'method']);
+  $id = safeId($_GET['id'] ?? '');
+  if ($id === null) out(400, ['error' => 'id']);
+  $lock = fopen(PROP_DIR . '/.lock', 'c');
+  if (!$lock || !flock($lock, LOCK_EX)) out(500, ['error' => 'lock']);
+  $items = pruneIndex($indexFile);
+  $kept = array_values(array_filter($items, function ($it) use ($id) { return ($it['id'] ?? '') !== $id; }));
+  if (count($kept) === count($items)) { flock($lock, LOCK_UN); out(404, ['error' => 'none']); }   // もう無い（反映・却下された／期限切れ／取り下げ済み）
+  writeIndex($indexFile, $kept);
+  @unlink(PROP_DIR . '/' . $id . '.bin');
+  $wd = readWithdrawn($wdFile); $now = gmdate('Y-m-d\TH:i:s\Z'); $wd[] = ['id' => $id, 'at' => $now];
+  writeIndex($wdFile, array_slice($wd, -100));
+  flock($lock, LOCK_UN);
+  out(200, ['withdrawn' => $id, 'at' => $now]);
 }
 
 // 提案の中身（暗号化されたまま）。アプリ用：本物の認証だけ

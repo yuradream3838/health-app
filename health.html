@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.164"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.165"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -20925,7 +20925,10 @@ async function propRefresh(force){
     const ids=(j.items||[]).map(x=>x.id).filter(Boolean), done=getPropDone(), cache=getPropCache();
     // 決めたのに残っているもの（片付けに失敗した）はもう一度片付ける
     for(const id of ids.filter(id=>done.includes(id))){ try{ await propFetch("pdel",{post:true,q:`id=${encodeURIComponent(id)}`}); }catch(_){} }
-    const items=cache.items.filter(x=>ids.includes(x.id)&&!done.includes(x.id));   // サーバに無くなったもの（期限切れ・別の端末で決めた）は外す
+    const items=cache.items.filter(x=>ids.includes(x.id)&&!done.includes(x.id));   // サーバに無くなったもの（期限切れ・別の端末で決めた・取り下げ）は外す
+    // ↩️ 取り下げ（propose.php v1.2〜・v15.165）：持っていた提案が取り下げられていたら知らせる
+    { const wd=Array.isArray(j.withdrawn)?j.withdrawn:[]; const gone=cache.items.filter(x=>wd.includes(x.id)&&!ids.includes(x.id)&&!done.includes(x.id));
+      if(gone.length) showToast(`↩️ Claude からの提案が ${gone.length}件 取り下げられました`,"#94a3b8"); }
     const metas=j.items||[];
     for(const meta of metas){ const id=meta.id; if(!id||done.includes(id)||items.some(x=>x.id===id)) continue;
       try{ const rr=await propFetch("pget",{q:`id=${encodeURIComponent(id)}`});
@@ -20954,6 +20957,11 @@ async function propDecide(id,approve){
       // 反映の直前にサーバの最新と混ぜる（ユニット単位で混ぜるときに、ほかの端末の変更とぶつかる時間を短くする）
       if(getSyncCfg().on){ for(let i=0;i<50&&_syncBusy;i++) await new Promise(r=>setTimeout(r,100));
         try{ _syncBusy=true; await syncMergeFromServer(); }catch(_){} finally{ _syncBusy=false; } }
+      // ↩️ 反映の直前に、まだサーバにあるか確かめる（取り下げ・別の端末で決めた・期限切れなら反映しない）（v15.165）
+      try{ const r=await propFetch("plist"); if(r.ok){ const j=await r.json().catch(()=>null);
+        if(j&&Array.isArray(j.items)&&!j.items.some(x=>x&&x.id===id)){ const wd=Array.isArray(j.withdrawn)&&j.withdrawn.includes(id);
+          propSave("_propcache",{items:getPropCache().items.filter(x=>x.id!==id)});
+          showToast(wd?"↩️ この提案は取り下げられました（反映していません）":"⚠ この提案はもうありません（別の端末で決めたか、期限切れ）","#94a3b8"); return; } } }catch(_){}
       const it=getPropCache().items.find(x=>x.id===id); const v=it&&!it.bad?propValidate(it.p):null;
       if(!v||!v.ok){ showToast(`⚠ この提案は反映できません（${(v&&v.err)||"見つかりません"}）`,"#f97316"); return; }
       let g=0, sc=0, sh=0, ac=0, skip=0;
