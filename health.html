@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.165"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.166"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -1757,7 +1757,7 @@ function render(){
       [_rgb('#f1f5f9'),_t0],[_rgb('#e2e8f0'),_t1],[_rgb('#cbd5e1'),_t1b],[_rgb('#94a3b8'),_t2],[_rgb('#64748b'),_t3],[_rgb('#475569'),_t4],[_rgb('#334155'),_tdim]
     ];
   }catch(_){}
-  if(!window._autoTick) window._autoTick=setInterval(()=>{ const changed=autoModeTick(); nudgeNotifyTick(); try{alexaMaybeSyncPlan();}catch(_){} try{syncAutoTick(Date.now());}catch(_){} try{syncPeriodicCheck(Date.now());}catch(_){} if(changed) bgRender(); },60000);
+  if(!window._autoTick) window._autoTick=setInterval(()=>{ const changed=autoModeTick(); nudgeNotifyTick(); try{alexaMaybeSyncPlan();}catch(_){} try{syncAutoTick(Date.now());}catch(_){} try{syncPeriodicCheck(Date.now());}catch(_){} try{propPeriodicCheck(Date.now());}catch(_){} if(changed) bgRender(); },60000);
 
   // 🌙 睡眠前モード：起動中は全画面で専用画面に切り替える（他は描画しない）
   if(state.sleepMode){ content.appendChild(renderSleepMode()); appendModeOverlayModals(content); tintSurfaces(content); overlayChecks(); return; }
@@ -1887,6 +1887,7 @@ function updateHeaderDynamic(){
   const oldStrip=document.getElementById('hdr-mode');
   if(oldStrip && oldStrip.parentNode) oldStrip.parentNode.replaceChild(headerModeStrip(), oldStrip);
   try{ updateHdrSync(); }catch(_){}
+  try{ updateHdrProp(); }catch(_){}
 }
 
 // ☁️ ヘッダーの「未送信」ボタン（v15.164）：同期ONで送っていない変更があるときだけ出す。押すとすぐ送る
@@ -1906,6 +1907,13 @@ function hdrSyncTap(){ const st=hdrSyncState(); if(!st||st==="busy") return;
     if(r&&r.ok) showToast("☁️ 送信しました","#22c55e"); else if(r&&r.conflict) showToast("☁️ 別の端末のデータと自動で混ぜられませんでした（⚙設定の☁️同期で選んでください）","#f97316"); else showToast(`⚠ 送れませんでした${r&&r.msg?`（${r.msg}）`:""}`,"#f87171");
     updateHdrSync(); if(state.tab==="設定") render(); }).catch(()=>{ _hdrSyncSending=false; updateHdrSync(); }); }
 if(typeof window!=="undefined") setInterval(()=>{ try{ updateHdrSync(); }catch(_){} },3000);
+// 📨 ヘッダーの提案の印（v15.166）
+function updateHdrProp(){ const b=document.getElementById('hdr-prop'); if(!b) return; let n=0; try{ n=propItems().good.length; }catch(_){}
+  if(!n){ b.style.display='none'; return; }
+  b.textContent=`📨 ${n}`; b.title=`Claude からの提案が ${n}件 届いています（押すと開きます）`;
+  b.style.cssText="display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:10px;cursor:pointer;font-family:inherit;white-space:nowrap;border:1px solid #a78bfa;background:#a78bfa22;color:#c4b5fd"; }
+function hdrPropTap(){ state.viewDate=todayStr(); state.widget=true; state.modal=null; render();
+  setTimeout(()=>{ const c=document.querySelector('[data-propcard]'); if(c) c.scrollIntoView({block:"start",behavior:"smooth"}); else showToast("📨 今日の画面の表示項目で「Claude からの提案」を出すと見られます"); },60); }
 // ── ヘッダー ──────────────────────────────────────
 // ヘッダーの「今のモード」帯（日付の上に常時表示）。タップでそのモードの画面、🔀で切替画面。
 function headerModeStrip(){
@@ -2039,6 +2047,9 @@ function renderHeader(){
   titleLeft.appendChild(syBtn); setTimeout(()=>{ try{ updateHdrSync(); }catch(_){} },0);
   const titleRight=document.createElement('div');
   titleRight.style.cssText="display:flex;align-items:center;gap:5px";
+  // 📨 届いている提案の数（v15.166）：どのタブにいても分かる。押すと今日の画面の提案へ
+  const pBtn=document.createElement('button'); pBtn.id='hdr-prop'; pBtn.setAttribute('data-hdrprop','1');
+  pBtn.addEventListener('click',()=>hdrPropTap()); titleRight.appendChild(pBtn); setTimeout(()=>{ try{ updateHdrProp(); }catch(_){} },0);
   const timeSpan=document.createElement('span');
   timeSpan.style.cssText="font-size:11px;color:#64748b";
   timeSpan.textContent=`${new Date().getHours()}時`;
@@ -20802,6 +20813,14 @@ async function syncCheckRemote(){
 // 画面を開いたままでも、SYNC_CHECK_MS ごとにサーバの新しいデータを確かめる（v15.73）。
 // 入力中（文字を入れている・記録の画面を開いている）は、書きかけが消えないように次の回に回す
 const SYNC_CHECK_MS=3*60000; let _syncLastCheck=0;
+// 📨 提案だけは1分おきに確かめる（v15.166）。一覧（plist）は小さく、データも変えないので、記録の画面を開いていても入力中でも取りに行く（画面に出すのは入力が終わってから）
+const PROP_CHECK_MS=60000; let _propLastCheck=0;
+function propPeriodicCheck(now){
+  const c=getSyncCfg(); if(!c.on||!syncReady()||state.viewingBackup) return;
+  if(typeof document!=="undefined"&&document.hidden) return;
+  if(now-Math.max(_propLastCheck,_syncLastCheck)<PROP_CHECK_MS-2000) return;   // 同期の確かめ（そのあと提案も見る）をしたばかりなら待つ
+  _propLastCheck=now; propRefresh();
+}
 function syncPeriodicCheck(now){
   const c=getSyncCfg(); if(!c.on||!syncReady()||_syncBusy||state.viewingBackup) return;
   if(typeof document!=="undefined"&&document.hidden) return;
@@ -20935,8 +20954,10 @@ async function propRefresh(force){
         if(!rr.ok){ items.push({id,at:meta.createdAt,bad:true,err:`取ってこられませんでした（${rr.status}）`}); continue; }
         const p=await syncDecode(await rr.arrayBuffer()); items.push({id,at:meta.createdAt,p}); }
       catch(e){ items.push({id,at:meta.createdAt,bad:true,err:(e&&e.message)||"読めません"}); } }
-    propSave("_propcache",{items});
-    bgRender();   // 入力中なら離れてから（v15.129）
+    const sig=x=>x.map(i=>i.id+(i.bad?"!":"")).sort().join(",");
+    const changed=sig(items)!==sig(cache.items);
+    propSave("_propcache",{items}); _propLastCheck=Date.now();
+    if(changed){ try{ updateHdrProp(); }catch(_){} bgRender(); }   // 入力中なら離れてから（v15.129）。変わらなければ描き直さない（v15.166）
   }catch(_){ }
   finally{ _propBusy=false; }
 }

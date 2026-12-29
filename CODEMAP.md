@@ -233,6 +233,7 @@ CODEMAP-INDEX.md の `##` 見出しと同じ区切り。大まかな行の位置
 契約は API.md 12章。Muse が `propose.php` に置いた暗号化された提案を、アプリが取り込んで、本人が承認したものだけ反映する。
 
 - 取り込み：`syncCheckRemote()` の後に **`propRefresh()`**（`plist` → 新しいものだけ `pget` → `syncDecode`）。控えは `_propcache`
+- 提案だけの見回り（v15.166）：毎分の `_autoTick` から `propPeriodicCheck` → `PROP_CHECK_MS`（1分）ごとに `propRefresh()`。同期の見回りと違い、入力中・記録の画面でも取りに行く（データは変えない）。中身が変わったときだけ `updateHdrProp()`（ヘッダーの 📨N）と `bgRender()`。
 - 検証：**`propValidate` / `propCheckOp`**。受け付ける操作は `goal.add`・`schedule.add`・`shopping.add`・`actual.add` だけ。期間キーは `propPeriodKeyOk`（週は月曜日の日付だけ）
 - 表示：ホームの **`proposalsCard`**。読めない提案は ⚙設定の同期カードから消す（`propDeleteBad`）
 - 反映：**`propDecide(id, approve)`**。直前に `syncMergeFromServer()`、反映後に `markPropDone`（`_propdone`・直近100件）→ `pdel` → すぐ `syncUpload()`
