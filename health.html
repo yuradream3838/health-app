@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.162"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.163"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -1886,8 +1886,26 @@ function updateHeaderDynamic(){
   // 今のモード帯（ヘッダーは作り直さないので、ここで作り替えて最新のモードを反映する）
   const oldStrip=document.getElementById('hdr-mode');
   if(oldStrip && oldStrip.parentNode) oldStrip.parentNode.replaceChild(headerModeStrip(), oldStrip);
+  try{ updateHdrSync(); }catch(_){}
 }
 
+// ☁️ ヘッダーの「未送信」ボタン（v15.163）：同期ONで送っていない変更があるときだけ出す。押すとすぐ送る
+let _hdrSyncSending=false;
+function hdrSyncState(){ try{ const c=getSyncCfg(); if(!c.on||!syncReady()) return null;
+    if(_hdrSyncSending||_syncBusy) return "busy"; if(c.conflict) return "conflict"; if(c.dirtyAt) return c.errAt?"err":"dirty"; }catch(_){} return null; }
+function updateHdrSync(){ const b=document.getElementById('hdr-sync'); if(!b) return; const st=hdrSyncState();
+  if(!st){ b.style.display='none'; return; }
+  const L={dirty:["☁️ 未送信","#f59e0b"],err:["⚠ 未送信","#f87171"],busy:["⏳ 送信中","#38bdf8"],conflict:["⚠ 同期","#f97316"]}[st];
+  if(b.getAttribute('data-st')===st&&b.style.display!=='none') return; b.setAttribute('data-st',st);
+  b.textContent=L[0]; b.title=st==="conflict"?"別の端末のデータと自動で混ぜられませんでした（押すと⚙設定の☁️同期へ）":st==="err"?"送れませんでした（押すと送り直します）":"未送信の変更があります（押すと今すぐ送ります）";
+  b.style.cssText=`display:inline-block;margin-left:2px;font-size:11px;font-weight:700;padding:3px 10px;border-radius:10px;cursor:${st==="busy"?"default":"pointer"};font-family:inherit;white-space:nowrap;border:1px solid ${L[1]};background:${L[1]}22;color:${L[1]}`; }
+function hdrSyncTap(){ const st=hdrSyncState(); if(!st||st==="busy") return;
+  if(st==="conflict"){ state.tab='設定'; state.widget=false; try{ openSetting('sync',true); }catch(_){} render(); return; }
+  _hdrSyncSending=true; updateHdrSync();
+  syncUpload(false).then(r=>{ _hdrSyncSending=false;
+    if(r&&r.ok) showToast("☁️ 送信しました","#22c55e"); else if(r&&r.conflict) showToast("☁️ 別の端末のデータと自動で混ぜられませんでした（⚙設定の☁️同期で選んでください）","#f97316"); else showToast(`⚠ 送れませんでした${r&&r.msg?`（${r.msg}）`:""}`,"#f87171");
+    updateHdrSync(); if(state.tab==="設定") render(); }).catch(()=>{ _hdrSyncSending=false; updateHdrSync(); }); }
+if(typeof window!=="undefined") setInterval(()=>{ try{ updateHdrSync(); }catch(_){} },3000);
 // ── ヘッダー ──────────────────────────────────────
 // ヘッダーの「今のモード」帯（日付の上に常時表示）。タップでそのモードの画面、🔀で切替画面。
 function headerModeStrip(){
@@ -1922,6 +1940,11 @@ function headerModeStrip(){
   sw.style.cssText=`flex-shrink:0;font-size:12px;padding:3px 9px;border-radius:8px;cursor:pointer;font-family:inherit;border:1px solid ${col}66;background:transparent;color:${col}`;
   sw.addEventListener('click',e=>{ e.stopPropagation(); state.modeSwitcher=true; render(); });
   row.appendChild(sw);
+  // 📌 今日（ウィジェット）：v15.163 からモードの帯の右端（前はタイトルの行）
+  { const wg=document.createElement('button'); wg.id='hdr-widget'; wg.setAttribute('data-hdrwidget','1'); wg.textContent='📌 今日'; const on=!!state.widget;
+    wg.style.cssText=`flex-shrink:0;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;cursor:pointer;font-family:inherit;white-space:nowrap;border:1px solid ${on?'#a78bfa':'#a78bfa66'};background:${on?'#a78bfa22':'transparent'};color:#a78bfa`;
+    wg.addEventListener('click',e=>{ e.stopPropagation(); state.viewDate=todayStr(); state.widget=true; render(); });
+    row.appendChild(wg); }
   if(!window._lifeTick) window._lifeTick=setInterval(lifeTick,1000);
   return row;
 }
@@ -2010,13 +2033,10 @@ function renderHeader(){
   setBtn.style.cssText=`margin-left:2px;font-size:11px;font-weight:600;padding:3px 10px;border-radius:10px;cursor:pointer;font-family:inherit;border:1px solid ${_sa?'#38bdf8':'#334155'};background:${_sa?'#0ea5e922':'transparent'};color:${_sa?'#38bdf8':'#94a3b8'}`;
   setBtn.addEventListener('click',()=>{state.tab='設定';state.widget=false;render();});
   titleLeft.appendChild(setBtn);
-  // ウィジェット（今日の予定＋ルーティン）ボタン
-  const wgBtn=document.createElement('button');
-  wgBtn.textContent='📌 今日';
-  const _wa=!!state.widget;
-  wgBtn.style.cssText=`margin-left:2px;font-size:11px;font-weight:600;padding:3px 10px;border-radius:10px;cursor:pointer;font-family:inherit;border:1px solid ${_wa?'#a78bfa':'#334155'};background:${_wa?'#a78bfa22':'transparent'};color:${_wa?'#a78bfa':'#94a3b8'}`;
-  wgBtn.addEventListener('click',()=>{ state.viewDate=todayStr(); state.widget=true; render(); });
-  titleLeft.appendChild(wgBtn);
+  // ☁️ 未送信（v15.163）：前は「📌 今日」があった場所。未送信の変更があるときだけ出し、押すとすぐ送る（📌 今日はモードの帯の右へ）
+  const syBtn=document.createElement('button'); syBtn.id='hdr-sync'; syBtn.setAttribute('data-hdrsync','1');
+  syBtn.addEventListener('click',()=>hdrSyncTap());
+  titleLeft.appendChild(syBtn); setTimeout(()=>{ try{ updateHdrSync(); }catch(_){} },0);
   const titleRight=document.createElement('div');
   titleRight.style.cssText="display:flex;align-items:center;gap:5px";
   const timeSpan=document.createElement('span');
