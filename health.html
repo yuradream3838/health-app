@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.172"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.173"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -5198,7 +5198,10 @@ function ctTimerRec(vd,ct){ const d=ctTimerDay(vd,ct), r=(state.todos[d]||{})[ct
 //   終えるときに実績の画面を開き、開始＝記録した時刻・終了＝今 を入れる。保存すると開始の記録は消える
 // 🕒 開始したら紐づくモードへ（v15.170）。終えても戻さない。全画面（睡眠前・ケアなど）の間は触らない
 function autoSwitchModeFor(key,what){ try{ if(!key||!lifeModeDef(key)||state.sleepMode||state.selfMode) return false;
-  if(currentLifeModeKey()===key) return false; switchLifeMode(key); const d=lifeModeDef(key);
+  if(currentLifeModeKey()===key) return false; const d=lifeModeDef(key);
+  // 睡眠前（寝支度を始めた時刻の記録）・朝・飲み／外飲（体調ロック・飲む理由）など、入口のあるモードは画面から入る（v15.173）
+  if(d.screen||(typeof LOCK_MODES!=="undefined"&&LOCK_MODES.includes(key))){ openLifeMode(key); return true; }
+  switchLifeMode(key);
   setTimeout(()=>showToast(`${d.icon} ${what?what+"：":""}${d.label}モードに切り替えました`,d.color),0); return true; }catch(_){ return false; } }
 // 紐づくモードが複数あるときは、どれにするか選ぶ（v15.172）。1つなら今までどおりすぐ切り替える
 function autoSwitchModeAmong(keys,what){ const ms=(keys||[]).filter(k=>lifeModeDef(k));
