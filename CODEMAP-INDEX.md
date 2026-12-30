@@ -1,6 +1,6 @@
 # CODEMAP-INDEX — health.html の関数・区切りの一覧（自動生成）
 
-> **手で直さない。** `node tools/codemap-index.js` で作り直す（v15.170 時点・トップレベルの関数 1328 個）。
+> **手で直さない。** `node tools/codemap-index.js` で作り直す（v15.171 時点・トップレベルの関数 1329 個）。
 > 仕組みの説明は [CODEMAP.md](./CODEMAP.md)。行番号は作った時点のもの。ずれていたら関数名で検索する。
 > 説明は、その関数のすぐ上の1行コメント（無ければ空）。
 
@@ -1361,390 +1361,391 @@
 ### TODOデータ管理（15536行〜）
 
 - 15537: `getTodo`
-- 15540: `setTodo`
-- 15547: `toggleExclude`
+- 15541: `todoRecRunning` — ルーティン（タイマー）が動いているか（1回だけの開始〜終了・複数回の開いている回）
+- 15542: `setTodo`
+- 15553: `toggleExclude`
 
-### TODO並び順管理（15559行〜）
+### TODO並び順管理（15565行〜）
 
-- 15560: `getOrderedTodoItems`
-- 15570: `moveTodoItem`
+- 15566: `getOrderedTodoItems`
+- 15576: `moveTodoItem`
 
-### たまにやること（N日/N週/Nヶ月ごとのカスタムTODO）（15580行〜）
+### たまにやること（N日/N週/Nヶ月ごとのカスタムTODO）（15586行〜）
 
-- 15581: `saveCustomTodos`
-- 15586: `pastVerFor` — 各要素 {until:'YYYY-MM-DD', snap:{...変更前の全フィールド}}。ds<=until の最も内側(=until最小)を採用。
-- 15595: `freezePastVersion` — 本日すでに凍結済みなら何もしない（過去は最初の変更前を保つ）。
-- 15603: `customTodoCfgFor`
+- 15587: `saveCustomTodos`
+- 15592: `pastVerFor` — 各要素 {until:'YYYY-MM-DD', snap:{...変更前の全フィールド}}。ds<=until の最も内側(=until最小)を採用。
+- 15601: `freezePastVersion` — 本日すでに凍結済みなら何もしない（過去は最初の変更前を保つ）。
+- 15609: `customTodoCfgFor`
 
-### ⏸ 定期ルーティンの休止（15626行〜）
+### ⏸ 定期ルーティンの休止（15632行〜）
 
-- 15629: `ctPauseOn` — 期間で持つので、再開しても休止前の記録や間隔の数え方（開始日からの周期）は変わらない。
-- 15630: `ctPausedNow`
-- 15632: `applyCustomTodoPauses` — まとめて休止・再開（休止の選択→確定から）。保存とAlexaの予約の送り直しは1回だけ
-- 15642: `customTodoDue`
-- 15684: `bulkShiftItems` — 定期ルーティン＝その日だけの時刻（todos[ds][uid].timeOverride）／パターン予定＝その日だけの時刻（daily.patternOv）。勤務・終日の予定は対…
-- 15697: `openBulkShift`
-- 15700: `bulkShiftOne` — 1件ずらす。ずらせなければ理由の文字列を返す
-- 15724: `renderBulkShiftModal`
-- 15765: `ctExplainDay` — 返り値 {shown:予定表のその日の列に出るか, lines:[{ok,t}]}（ok=true は出る理由・情報、false は出ない理由）
-- 15809: `renderCtWhyModal`
-- 15829: `dueCustomTodos`
-- 15836: `ctRecountOk` — 数え直しができる間隔（N日ごと・N週ごと〔曜日つきも〕）。毎月・直ごとはできない
-- 15842: `ctIsShiftSched` — 月曜が元の回の日以前になるときは、元の回の次の日から
-- 15843: `ctRecountFrom`
-- 15849: `ctRecountPreview` — 数え直したあとの回の見込み（保存の前に見せる）：[{ds,t:{h,m}｜null}]
-- 15856: `recountCustomTodoFrom`
-- 15882: `ctTakeRunFields`
-- 15883: `moveCustomTodoDay`
-- 15906: `customTodoOccurrence` — 完了/除外済みの過去回は繰り越さない（最新回のみ対象）。
-- 15941: `dismissPastUnchecked` — **この完了で除外した日の一覧を返す**（完了を取り消したときに元へ戻すため）。
-- 15957: `restorePastSkipped` — 完了を取り消したとき：その完了でまとめて除外した過去回を元に戻す（自分で「除外」した回は触らない）
-- 15969: `ctFromDoneOk` — 曜日指定（毎週◯曜）と毎月◯日は日付そのものに意味があるので、カレンダー固定のまま。
-- 15977: `reanchorCustomTodo` — 実施した日を新しい起点にする（reschedules に auto セグメントを積む）。直近12件だけ残す
-- 15991: `unanchorCustomTodo` — 実施を取り消したら、その日を起点にしたぶんも取り消す（ひとつ前の起点に戻る）
-- 16000: `completeCustomTodo` — 実施を記録する（すべての完了はここを通す）。fromDone の項目はこの日を新しい起点にする
-- 16007: `completeCustomTodoCarry` — 繰り越しを実施した記録（今日ぶん）を作る。除外した過去回を skipped に残す
-- 16012: `uncheckCustomTodo` — 完了の取り消し（チェック式・時間計測式の共通処理）。まとめて除外した過去回も戻す
-- 16024: `customTodoTimeFor` — 動かしてきた回（moved）で、動かした先の日に時刻が決まっていない（曜日・直ごとの時刻が無い）ときは、元の日の時刻を使う（v15.146）
-- 16030: `customTodoTimeForBase`
-- 16062: `customTodoSpan` — tt(customTodoTimeForの戻り値)から [startMin, endMin] を得る。終了未設定は既定12分。
-- 16071: `customTodoIntervalLabel`
-- 16093: `nextCustomTodoDate`
+- 15635: `ctPauseOn` — 期間で持つので、再開しても休止前の記録や間隔の数え方（開始日からの周期）は変わらない。
+- 15636: `ctPausedNow`
+- 15638: `applyCustomTodoPauses` — まとめて休止・再開（休止の選択→確定から）。保存とAlexaの予約の送り直しは1回だけ
+- 15648: `customTodoDue`
+- 15690: `bulkShiftItems` — 定期ルーティン＝その日だけの時刻（todos[ds][uid].timeOverride）／パターン予定＝その日だけの時刻（daily.patternOv）。勤務・終日の予定は対…
+- 15703: `openBulkShift`
+- 15706: `bulkShiftOne` — 1件ずらす。ずらせなければ理由の文字列を返す
+- 15730: `renderBulkShiftModal`
+- 15771: `ctExplainDay` — 返り値 {shown:予定表のその日の列に出るか, lines:[{ok,t}]}（ok=true は出る理由・情報、false は出ない理由）
+- 15815: `renderCtWhyModal`
+- 15835: `dueCustomTodos`
+- 15842: `ctRecountOk` — 数え直しができる間隔（N日ごと・N週ごと〔曜日つきも〕）。毎月・直ごとはできない
+- 15848: `ctIsShiftSched` — 月曜が元の回の日以前になるときは、元の回の次の日から
+- 15849: `ctRecountFrom`
+- 15855: `ctRecountPreview` — 数え直したあとの回の見込み（保存の前に見せる）：[{ds,t:{h,m}｜null}]
+- 15862: `recountCustomTodoFrom`
+- 15888: `ctTakeRunFields`
+- 15889: `moveCustomTodoDay`
+- 15912: `customTodoOccurrence` — 完了/除外済みの過去回は繰り越さない（最新回のみ対象）。
+- 15947: `dismissPastUnchecked` — **この完了で除外した日の一覧を返す**（完了を取り消したときに元へ戻すため）。
+- 15963: `restorePastSkipped` — 完了を取り消したとき：その完了でまとめて除外した過去回を元に戻す（自分で「除外」した回は触らない）
+- 15975: `ctFromDoneOk` — 曜日指定（毎週◯曜）と毎月◯日は日付そのものに意味があるので、カレンダー固定のまま。
+- 15983: `reanchorCustomTodo` — 実施した日を新しい起点にする（reschedules に auto セグメントを積む）。直近12件だけ残す
+- 15997: `unanchorCustomTodo` — 実施を取り消したら、その日を起点にしたぶんも取り消す（ひとつ前の起点に戻る）
+- 16006: `completeCustomTodo` — 実施を記録する（すべての完了はここを通す）。fromDone の項目はこの日を新しい起点にする
+- 16013: `completeCustomTodoCarry` — 繰り越しを実施した記録（今日ぶん）を作る。除外した過去回を skipped に残す
+- 16018: `uncheckCustomTodo` — 完了の取り消し（チェック式・時間計測式の共通処理）。まとめて除外した過去回も戻す
+- 16030: `customTodoTimeFor` — 動かしてきた回（moved）で、動かした先の日に時刻が決まっていない（曜日・直ごとの時刻が無い）ときは、元の日の時刻を使う（v15.146）
+- 16036: `customTodoTimeForBase`
+- 16068: `customTodoSpan` — tt(customTodoTimeForの戻り値)から [startMin, endMin] を得る。終了未設定は既定12分。
+- 16077: `customTodoIntervalLabel`
+- 16099: `nextCustomTodoDate`
 
-### TODOタブ（16104行〜）
+### TODOタブ（16110行〜）
 
-- 16107: `prevDay` — 日付を1日前に戻す
-- 16115: `isTodoDone` — 指定アイテムが指定日に完了しているか
-- 16131: `calcStreak` — 指定アイテムの連続達成日数（vdの日まで何日連続か）
-- 16144: `renderTodo`
+- 16113: `prevDay` — 日付を1日前に戻す
+- 16121: `isTodoDone` — 指定アイテムが指定日に完了しているか
+- 16137: `calcStreak` — 指定アイテムの連続達成日数（vdの日まで何日連続か）
+- 16150: `renderTodo`
 
-### たまにやること（N日/N週/Nヶ月ごと・曜日/シフト連動）タブ（16470行〜）
+### たまにやること（N日/N週/Nヶ月ごと・曜日/シフト連動）タブ（16476行〜）
 
-- 16471: `renderOccasional`
+- 16477: `renderOccasional`
 
-### アルコールタブ（16623行〜）
+### アルコールタブ（16629行〜）
 
-- 16625: `tastingDetailBox` — お酒の記録の中身（1日の一覧でも、まとめの一覧でも同じ見た目で出す）
+- 16631: `tastingDetailBox` — お酒の記録の中身（1日の一覧でも、まとめの一覧でも同じ見た目で出す）
 
-### 🍶 お酒の記録の一覧（日をまたいで全部見返す）（16642行〜）
+### 🍶 お酒の記録の一覧（日をまたいで全部見返す）（16648行〜）
 
-- 16644: `allTastingNotes` — 記録のある1杯だけを集める。{ds, drink, t}
-- 16649: `tastingSearchText`
-- 16653: `sortTastingNotes`
-- 16661: `renderTastingLogCard`
-- 16703: `tastingLogBody` — 一覧の中身だけを描き直す（検索を打つたびに画面全体を作り直さないため）
-- 16745: `renderAlcohol`
-- 16947: `getSoberTime`
-- 16961: `removeDrink`
-- 16971: `adjustDrinkWater` — 飲酒項目ごとの水分（1単位=100ml=0.1L）を増減し、飲水量(d.water)にも反映
-- 16984: `recordEnd`
-- 16985: `clearEnd`
+- 16650: `allTastingNotes` — 記録のある1杯だけを集める。{ds, drink, t}
+- 16655: `tastingSearchText`
+- 16659: `sortTastingNotes`
+- 16667: `renderTastingLogCard`
+- 16709: `tastingLogBody` — 一覧の中身だけを描き直す（検索を打つたびに画面全体を作り直さないため）
+- 16751: `renderAlcohol`
+- 16953: `getSoberTime`
+- 16967: `removeDrink`
+- 16977: `adjustDrinkWater` — 飲酒項目ごとの水分（1単位=100ml=0.1L）を増減し、飲水量(d.water)にも反映
+- 16990: `recordEnd`
+- 16991: `clearEnd`
 
-### 追加・編集モーダル（16987行〜）
+### 追加・編集モーダル（16993行〜）
 
-### 🍶 お酒の記録（テイスティングノート）（16988行〜）
+### 🍶 お酒の記録（テイスティングノート）（16994行〜）
 
-- 17001: `tastingOf`
-- 17002: `hasTasting`
-- 17004: `roundHalf` — 星の値は0.5刻み（0.5〜5.0の10段階）。範囲外・半端な数はここでそろえる
-- 17007: `cleanTasting` — 「お酒との近さ」はノンアル（度数0%）のときだけの項目なので、度数が入っていれば落とす。
-- 17016: `starsLabel` — 文字で書くときは「★4.5」。0.5刻みなので星の数だけでは半分を表せないため数で添える
-- 17017: `nearLabel`
-- 17020: `starPicker` — 同じ値をもう一度押すと消す。onPick を渡さなければ表示だけ（読むだけの場所で使う）
-- 17039: `renderAddDrinkModal`
-- 17195: `renderEditEndModal`
+- 17007: `tastingOf`
+- 17008: `hasTasting`
+- 17010: `roundHalf` — 星の値は0.5刻み（0.5〜5.0の10段階）。範囲外・半端な数はここでそろえる
+- 17013: `cleanTasting` — 「お酒との近さ」はノンアル（度数0%）のときだけの項目なので、度数が入っていれば落とす。
+- 17022: `starsLabel` — 文字で書くときは「★4.5」。0.5刻みなので星の数だけでは半分を表せないため数で添える
+- 17023: `nearLabel`
+- 17026: `starPicker` — 同じ値をもう一度押すと消す。onPick を渡さなければ表示だけ（読むだけの場所で使う）
+- 17045: `renderAddDrinkModal`
+- 17201: `renderEditEndModal`
 
-### ログタブ（17214行〜）
+### ログタブ（17220行〜）
 
-### 分析ハブ（サブタブ：日次・週次／睡眠／トレーニング／総合分析／AI分析）（17215行〜）
+### 分析ハブ（サブタブ：日次・週次／睡眠／トレーニング／総合分析／AI分析）（17221行〜）
 
-- 17217: `dayRoutineStats` — その日のルーティン達成状況（除外を除いた実達成率）
-- 17228: `heatColor`
-- 17237: `overallDoneOnDay` — その日、除外を除く全ルーティンを達成したか
-- 17244: `overallSkipDay` — その日のルーティンが全部「除外」だった日（連続には数えない・途切れさせもしない）（v15.108）
+- 17223: `dayRoutineStats` — その日のルーティン達成状況（除外を除いた実達成率）
+- 17234: `heatColor`
+- 17243: `overallDoneOnDay` — その日、除外を除く全ルーティンを達成したか
+- 17250: `overallSkipDay` — その日のルーティンが全部「除外」だった日（連続には数えない・途切れさせもしない）（v15.108）
 
-### ストリーク（連続達成）＋保護（月1回まで未達成を許容）（17245行〜）
+### ストリーク（連続達成）＋保護（月1回まで未達成を許容）（17251行〜）
 
-- 17249: `computeStreakProtected` — あれば1回だけ許容して継続（保護日は日数に加算しない）。
-- 17266: `currentOverallStreak` — 現在の連続達成（今日が未完了でも「まだ失敗ではない」ので昨日から数える）
-- 17272: `bestOverallStreak` — 直近days日での最長連続（保護ルール込み・振り返り用）
-- 17284: `maybeCelebrateStreak` — マイルストーン到達をお祝い（達成時に一度だけ）
+- 17255: `computeStreakProtected` — あれば1回だけ許容して継続（保護日は日数に加算しない）。
+- 17272: `currentOverallStreak` — 現在の連続達成（今日が未完了でも「まだ失敗ではない」ので昨日から数える）
+- 17278: `bestOverallStreak` — 直近days日での最長連続（保護ルール込み・振り返り用）
+- 17290: `maybeCelebrateStreak` — マイルストーン到達をお祝い（達成時に一度だけ）
 
-### 達成ハブ（達成・未来投資）（17293行〜）
+### 達成ハブ（達成・未来投資）（17299行〜）
 
-- 17294: `renderAchieveHub`
+- 17300: `renderAchieveHub`
 
-### if-thenプランニングハブ（実行意図：つまずく場面の先手を決めておく）（17304行〜）
+### if-thenプランニングハブ（実行意図：つまずく場面の先手を決めておく）（17310行〜）
 
-- 17305: `renderIfThenHub`
+- 17311: `renderIfThenHub`
 
-### つながりハブ：つながり習慣＋週次ふりかえり（17314行〜）
+### つながりハブ：つながり習慣＋週次ふりかえり（17320行〜）
 
-- 17315: `renderConnectHub`
+- 17321: `renderConnectHub`
 
-### 動機づけ面談（MI）ハブ：動機のものさし＋チェンジトーク・ジャーナル（17325行〜）
+### 動機づけ面談（MI）ハブ：動機のものさし＋チェンジトーク・ジャーナル（17331行〜）
 
-- 17326: `renderMotivationHub`
+- 17332: `renderMotivationHub`
 
-### 未来投資パネル（我慢／未来につながる行動を回数・金額で集計）（17342行〜）
+### 未来投資パネル（我慢／未来につながる行動を回数・金額で集計）（17348行〜）
 
-- 17343: `renderInvestPanel`
-- 17544: `investSpendCard` — 🎁 貯金を使う（ご褒美で使った額を残高から引く）カード。達成サブタブに設置
-- 17585: `renderAchievement`
+- 17349: `renderInvestPanel`
+- 17550: `investSpendCard` — 🎁 貯金を使う（ご褒美で使った額を残高から引く）カード。達成サブタブに設置
+- 17591: `renderAchievement`
 
-## 📈 履歴（分析タブ）：睡眠とトレーニングを過去にさかのぼって見る（17786行〜）
+## 📈 履歴（分析タブ）：睡眠とトレーニングを過去にさかのぼって見る（17792行〜）
 
-- 17789: `miniBars` — 小さな棒グラフ。arr=[{ds,v,t}] を古い順に。zero:true で0起点、false なら最小値の少し下を底にする
-- 17812: `histPeriodRow` — 期間の切り替え（7日/30日…）
-- 17824: `histStatCells` — まとめの数字を横並びに。cells=[[値,ラベル,色],…]
-- 17832: `histChips` — 指標の切り替えチップ
+- 17795: `miniBars` — 小さな棒グラフ。arr=[{ds,v,t}] を古い順に。zero:true で0起点、false なら最小値の少し下を底にする
+- 17818: `histPeriodRow` — 期間の切り替え（7日/30日…）
+- 17830: `histStatCells` — まとめの数字を横並びに。cells=[[値,ラベル,色],…]
+- 17838: `histChips` — 指標の切り替えチップ
 
-### 🛏 睡眠履歴（17843行〜）
+### 🛏 睡眠履歴（17849行〜）
 
-- 17845: `sleepHistBars`
-- 17853: `renderSleepHistory`
+- 17851: `sleepHistBars`
+- 17859: `renderSleepHistory`
 
-### 🏋️ トレーニング履歴（17895行〜）
+### 🏋️ トレーニング履歴（17901行〜）
 
-- 17897: `trainHistBars`
-- 17904: `goToTrainingDay`
-- 17905: `renderTrainHistory`
-- 18002: `renderAnalysisHub`
-- 18035: `modeStatPeriod` — 未来の日は含めない（1日あたり平均が薄まらないようにするため）。
-- 18066: `periodRangeTabs` — 期間の切替タブ（1日／1週間／1ヶ月）と ‹ › のナビ。分析カードで共用する。
-- 18073: `periodNavRow`
-- 18088: `modeSessionListBox` — 期間の端で切れたセッションは（前から）／（先へ）を添えて、途中で切れていることが分かるようにする。
-- 18117: `modeCheckBox` — 🩺 記録の点検：重なりが見つかったら知らせる（直し方は点検画面でひとつずつ選ぶ）。無ければ null
-- 18134: `renderModeStatCard`
-- 18256: `modeDayMetrics`
-- 18267: `modeConditionInsights`
-- 18291: `renderModeInsightCard`
-- 18320: `renderModeDaySection` — 日別セクション：1日1行の24時間帯（いつどのモードだったか）。タップでその日の内訳を展開。
-- 18371: `renderSelfLogCard` — 回数・合計/平均の所要時間・心の調子の before→after・直近のメモを表示する。
-- 18427: `renderLog`
+- 17903: `trainHistBars`
+- 17910: `goToTrainingDay`
+- 17911: `renderTrainHistory`
+- 18008: `renderAnalysisHub`
+- 18041: `modeStatPeriod` — 未来の日は含めない（1日あたり平均が薄まらないようにするため）。
+- 18072: `periodRangeTabs` — 期間の切替タブ（1日／1週間／1ヶ月）と ‹ › のナビ。分析カードで共用する。
+- 18079: `periodNavRow`
+- 18094: `modeSessionListBox` — 期間の端で切れたセッションは（前から）／（先へ）を添えて、途中で切れていることが分かるようにする。
+- 18123: `modeCheckBox` — 🩺 記録の点検：重なりが見つかったら知らせる（直し方は点検画面でひとつずつ選ぶ）。無ければ null
+- 18140: `renderModeStatCard`
+- 18262: `modeDayMetrics`
+- 18273: `modeConditionInsights`
+- 18297: `renderModeInsightCard`
+- 18326: `renderModeDaySection` — 日別セクション：1日1行の24時間帯（いつどのモードだったか）。タップでその日の内訳を展開。
+- 18377: `renderSelfLogCard` — 回数・合計/平均の所要時間・心の調子の before→after・直近のメモを表示する。
+- 18433: `renderLog`
 
-### 分析タブ（18530行〜）
+### 分析タブ（18536行〜）
 
-### 週次レポート（18531行〜）
+### 週次レポート（18537行〜）
 
-- 18533: `renderWeekly` — 週の推移（元・週次分析）。日次ログに統合したので、外枠の余白は持たせない。
-- 18706: `renderScoreTrend` — 体調スコアの推移（時系列）カード。30日/12週/12ヶ月で平均スコアの変化を表示
-- 18803: `anaBlockOf`
-- 18805: `anaScoreModel`
-- 18819: `anaDayScore`
-- 18820: `anaLogAdj`
-- 18822: `anaTCrit` — t分布の両側95%点（表を直線で補間）
-- 18828: `anaDesc`
-- 18836: `anaLevel`
-- 18838: `anaCompare` — 2グループの平均の差（a−b）。ばらつきが0でも割れるよう、分散の下限を 0.25（標準偏差0.5点）に置く
-- 18845: `anaLevelChip`
-- 18849: `anaSigned`
-- 18851: `anaVerdictRow` — 比べた結果の1行（「AはBより +0.8点」＋信頼度）
-- 18861: `anaGroupRows` — グループごとの平均（棒）と95%の範囲（細い線）。3件未満の行は薄くして「少ない」と出す。
-- 18878: `anaGroupCard`
-- 18893: `anaPrevDs`
-- 18894: `anaHasDay`
-- 18895: `anaShiftOf`
-- 18896: `anaModeHoursFirst`
-- 18923: `anaFactorDef`
-- 18925: `anaInv` — 小さな行列の逆行列（ガウス・ジョルダン）。p は十数個まで
-- 18937: `anaDayTable` — 日ごとの表（y＝その日の体調、x＝各要因）。days を指定すると直近その日数だけ
-- 18950: `anaModel` — リッジ回帰。戻り値 {n, effects:[{k,label,icon,how,unit,beta,se,t,level,eff,effSe,nObs,impact}], re…
-- 19004: `anaBestModel`
-- 19030: `anaThreshold` — 差がいちばんはっきりする値を探す。たくさんの値を試すぶん偶然の差が出やすいので、t を 1.25 で割って厳しめに判定する。
-- 19046: `anaThresholdText`
-- 19052: `anaEffectText` — 1行の説明（「1時間多く眠ると +0.8点」）
-- 19057: `anaFoods` — 品目が多いほど偶然大きな差が出るので、両側4日以上ある品目だけ・差は日数に応じて小さめに見積もる（×n/(n+6)）。
-- 19075: `anaFoodCard`
-- 19105: `saveAnaChanges`
-- 19106: `addAnaChange`
-- 19111: `removeAnaChange`
-- 19112: `anaChangeResult`
-- 19130: `anaSummaryText` — AI に渡す「アプリで計算した分析結果」（AI には解釈と提案だけを頼み、傾向の読み取りはこちらの計算に揃える）
-- 19165: `anaChangesCard`
-- 19211: `anaNightModeMins` — 夜の時間帯（ds-1 の 18:00〜ds の 6:00）に重なったモードの分数
-- 19216: `anaDayModeMins`
-- 19218: `anaModesFrom`
-- 19219: `anaWdAt`
-- 19220: `anaCraveMax`
-- 19251: `anaRecentDays`
-- 19253: `anaDrivers` — 手前の原因：結果を「〇〇」にして同じ仕組み（リッジ回帰・信頼度）で調べる
-- 19260: `anaChangePoint` — 変わり目：直近180日の〇〇の推移で、前後の平均の差がいちばんはっきりする日を探す（前後14日以上・t を2で割って厳しめに）
-- 19291: `anaDriverValText`
-- 19299: `anaFit` — 汎用の当てはめ（結果 y を列 X で説明）。列は標準化してリッジ（λ=1）。戻り値は列ごとの係数（元の単位あたり）と標準誤差
-- 19316: `anaMediators` — 途中の変化（経路）の候補：その日の気分・飲酒欲求・体調状態（その日の記録のうち、その状態が付いた割合）
-- 19332: `anaMediation` — a＝〇〇が途中の変化に与える影響、b＝途中の変化が体調に与える影響（〇〇もそろえる）、間接効果＝a×b（Sobel の標準誤差で信頼度）
-- 19356: `anaByBlock` — 効く時間帯：時間帯ごとの体調（補正済み）を結果にして同じ要因で当てはめ、〇〇の効果を比べる
-- 19368: `anaWhy` — なぜ？の中身を1回分まとめて計算（行を開いたときだけ・キャッシュ）
-- 19377: `anaAskWhyAI` — 🤖 一般的な仕組み（AI）：記録で確かめたことはアプリが出し、AI には「一般に知られている仕組み」だけを書いてもらう
-- 19392: `anaWhyBox` — 行を開いたときの「なぜ？」の表示
-- 19459: `anaFactorDetail` — 行をタップすると、その要因のグループ別の平均（詳しい内容）が開く。
-- 19473: `anaRankingCard`
-- 19541: `renderAnalysis`
-- 19879: `aiTagChip`
-- 19880: `renderAIAnalysisCard`
-- 19932: `buildAnalysisContext` — 総合分析の入力コンテキスト（データ部分）を組み立てる（初回分析・対話で共有）
-- 19957: `buildModeContext` — AIに渡す「生活モード（時間の使い方）」の要約。1日平均・構成比・目標達成・日別内訳。
-- 19981: `runAI`
-- 20017: `aiAnalysisChatSend` — 総合分析の対話（データを踏まえた自由な質問応答）
+- 18539: `renderWeekly` — 週の推移（元・週次分析）。日次ログに統合したので、外枠の余白は持たせない。
+- 18712: `renderScoreTrend` — 体調スコアの推移（時系列）カード。30日/12週/12ヶ月で平均スコアの変化を表示
+- 18809: `anaBlockOf`
+- 18811: `anaScoreModel`
+- 18825: `anaDayScore`
+- 18826: `anaLogAdj`
+- 18828: `anaTCrit` — t分布の両側95%点（表を直線で補間）
+- 18834: `anaDesc`
+- 18842: `anaLevel`
+- 18844: `anaCompare` — 2グループの平均の差（a−b）。ばらつきが0でも割れるよう、分散の下限を 0.25（標準偏差0.5点）に置く
+- 18851: `anaLevelChip`
+- 18855: `anaSigned`
+- 18857: `anaVerdictRow` — 比べた結果の1行（「AはBより +0.8点」＋信頼度）
+- 18867: `anaGroupRows` — グループごとの平均（棒）と95%の範囲（細い線）。3件未満の行は薄くして「少ない」と出す。
+- 18884: `anaGroupCard`
+- 18899: `anaPrevDs`
+- 18900: `anaHasDay`
+- 18901: `anaShiftOf`
+- 18902: `anaModeHoursFirst`
+- 18929: `anaFactorDef`
+- 18931: `anaInv` — 小さな行列の逆行列（ガウス・ジョルダン）。p は十数個まで
+- 18943: `anaDayTable` — 日ごとの表（y＝その日の体調、x＝各要因）。days を指定すると直近その日数だけ
+- 18956: `anaModel` — リッジ回帰。戻り値 {n, effects:[{k,label,icon,how,unit,beta,se,t,level,eff,effSe,nObs,impact}], re…
+- 19010: `anaBestModel`
+- 19036: `anaThreshold` — 差がいちばんはっきりする値を探す。たくさんの値を試すぶん偶然の差が出やすいので、t を 1.25 で割って厳しめに判定する。
+- 19052: `anaThresholdText`
+- 19058: `anaEffectText` — 1行の説明（「1時間多く眠ると +0.8点」）
+- 19063: `anaFoods` — 品目が多いほど偶然大きな差が出るので、両側4日以上ある品目だけ・差は日数に応じて小さめに見積もる（×n/(n+6)）。
+- 19081: `anaFoodCard`
+- 19111: `saveAnaChanges`
+- 19112: `addAnaChange`
+- 19117: `removeAnaChange`
+- 19118: `anaChangeResult`
+- 19136: `anaSummaryText` — AI に渡す「アプリで計算した分析結果」（AI には解釈と提案だけを頼み、傾向の読み取りはこちらの計算に揃える）
+- 19171: `anaChangesCard`
+- 19217: `anaNightModeMins` — 夜の時間帯（ds-1 の 18:00〜ds の 6:00）に重なったモードの分数
+- 19222: `anaDayModeMins`
+- 19224: `anaModesFrom`
+- 19225: `anaWdAt`
+- 19226: `anaCraveMax`
+- 19257: `anaRecentDays`
+- 19259: `anaDrivers` — 手前の原因：結果を「〇〇」にして同じ仕組み（リッジ回帰・信頼度）で調べる
+- 19266: `anaChangePoint` — 変わり目：直近180日の〇〇の推移で、前後の平均の差がいちばんはっきりする日を探す（前後14日以上・t を2で割って厳しめに）
+- 19297: `anaDriverValText`
+- 19305: `anaFit` — 汎用の当てはめ（結果 y を列 X で説明）。列は標準化してリッジ（λ=1）。戻り値は列ごとの係数（元の単位あたり）と標準誤差
+- 19322: `anaMediators` — 途中の変化（経路）の候補：その日の気分・飲酒欲求・体調状態（その日の記録のうち、その状態が付いた割合）
+- 19338: `anaMediation` — a＝〇〇が途中の変化に与える影響、b＝途中の変化が体調に与える影響（〇〇もそろえる）、間接効果＝a×b（Sobel の標準誤差で信頼度）
+- 19362: `anaByBlock` — 効く時間帯：時間帯ごとの体調（補正済み）を結果にして同じ要因で当てはめ、〇〇の効果を比べる
+- 19374: `anaWhy` — なぜ？の中身を1回分まとめて計算（行を開いたときだけ・キャッシュ）
+- 19383: `anaAskWhyAI` — 🤖 一般的な仕組み（AI）：記録で確かめたことはアプリが出し、AI には「一般に知られている仕組み」だけを書いてもらう
+- 19398: `anaWhyBox` — 行を開いたときの「なぜ？」の表示
+- 19465: `anaFactorDetail` — 行をタップすると、その要因のグループ別の平均（詳しい内容）が開く。
+- 19479: `anaRankingCard`
+- 19547: `renderAnalysis`
+- 19885: `aiTagChip`
+- 19886: `renderAIAnalysisCard`
+- 19938: `buildAnalysisContext` — 総合分析の入力コンテキスト（データ部分）を組み立てる（初回分析・対話で共有）
+- 19963: `buildModeContext` — AIに渡す「生活モード（時間の使い方）」の要約。1日平均・構成比・目標達成・日別内訳。
+- 19987: `runAI`
+- 20023: `aiAnalysisChatSend` — 総合分析の対話（データを踏まえた自由な質問応答）
 
-### AIに質問（単体チャット）：アプリ内データを幅広く参照して事実ベースで答える（20031行〜）
+### AIに質問（単体チャット）：アプリ内データを幅広く参照して事実ベースで答える（20037行〜）
 
-- 20041: `qaNorm` — ④ 質問に期間（先月・9月・先週の土曜…）があれば、その期間の1日ごとの記録を詳しく渡す（qaRange）。
-- 20044: `qaDsOf`
-- 20048: `evRemindOf` — 時刻の無いもの（終日の予定・TODO・目標・時刻なしの定期ルーティン）は今までどおり時刻：remind={t:"HH:MM", note?}
-- 20052: `fmtRemindBefore`
-- 20054: `remindNorm` — 形をそろえる：relative＝「◯分前」の形（時刻だけの古い印は、予定の開始時刻 startMin との差にする）／そうでなければ時刻の形
-- 20063: `remindBox` — o.defT()＝時刻の形で印を付けたときに入れる時刻・o.key＝どの欄か（data-remindkey）
-- 20107: `ctRemindStarts` — 1つでもあれば「予定の時間／◯分前」で選べる。全部同じ時刻ならその時刻を返す（違えば null＝日によって変わる）
-- 20114: `ctRemindRelative`
-- 20115: `ctRemindStart`
-- 20117: `remindStored` — 保存する形（メモが空なら note を持たない）。印なしは undefined（項目ごと消える）。relative＝◯分前の形で持つ
-- 20119: `evRemindLabel`
-- 20121: `qaEvText`
-- 20125: `qaRecordDays`
-- 20133: `qaRecords`
-- 20172: `qaKeywords` — それが無いときだけ、ひらがなのかたまりを助詞で区切って使う
-- 20185: `qaSearch`
-- 20204: `qaRange` — 質問の期間：今日・昨日・今週・先週・今月・先月・今年・去年・M月・M月D日・M/D・N日前・N週間前・Nヶ月前
-- 20228: `qaHitLine`
-- 20230: `qaHitsBox` — 根拠の一覧（回答の下）：タップでその日へ。予定はその日の予定、ほかは日記
-- 20250: `qaDateLine`
-- 20280: `buildQAContext`
-- 20306: `aiQAChatSend`
-- 20328: `renderAIHub` — ✨は蓄積データからの総括、💬は個別の疑問。順に並べると「まず全体、次に深掘り」で読める。
-- 20334: `renderAIQACard`
-- 20347: `renderAIChat` — AIチャットUI（分析・スケジュール共用）
+- 20047: `qaNorm` — ④ 質問に期間（先月・9月・先週の土曜…）があれば、その期間の1日ごとの記録を詳しく渡す（qaRange）。
+- 20050: `qaDsOf`
+- 20054: `evRemindOf` — 時刻の無いもの（終日の予定・TODO・目標・時刻なしの定期ルーティン）は今までどおり時刻：remind={t:"HH:MM", note?}
+- 20058: `fmtRemindBefore`
+- 20060: `remindNorm` — 形をそろえる：relative＝「◯分前」の形（時刻だけの古い印は、予定の開始時刻 startMin との差にする）／そうでなければ時刻の形
+- 20069: `remindBox` — o.defT()＝時刻の形で印を付けたときに入れる時刻・o.key＝どの欄か（data-remindkey）
+- 20113: `ctRemindStarts` — 1つでもあれば「予定の時間／◯分前」で選べる。全部同じ時刻ならその時刻を返す（違えば null＝日によって変わる）
+- 20120: `ctRemindRelative`
+- 20121: `ctRemindStart`
+- 20123: `remindStored` — 保存する形（メモが空なら note を持たない）。印なしは undefined（項目ごと消える）。relative＝◯分前の形で持つ
+- 20125: `evRemindLabel`
+- 20127: `qaEvText`
+- 20131: `qaRecordDays`
+- 20139: `qaRecords`
+- 20178: `qaKeywords` — それが無いときだけ、ひらがなのかたまりを助詞で区切って使う
+- 20191: `qaSearch`
+- 20210: `qaRange` — 質問の期間：今日・昨日・今週・先週・今月・先月・今年・去年・M月・M月D日・M/D・N日前・N週間前・Nヶ月前
+- 20234: `qaHitLine`
+- 20236: `qaHitsBox` — 根拠の一覧（回答の下）：タップでその日へ。予定はその日の予定、ほかは日記
+- 20256: `qaDateLine`
+- 20286: `buildQAContext`
+- 20312: `aiQAChatSend`
+- 20334: `renderAIHub` — ✨は蓄積データからの総括、💬は個別の疑問。順に並べると「まず全体、次に深掘り」で読める。
+- 20340: `renderAIQACard`
+- 20353: `renderAIChat` — AIチャットUI（分析・スケジュール共用）
 
-## エクスポート・インポート（全データ対応）（20375行〜）
+## エクスポート・インポート（全データ対応）（20381行〜）
 
-- 20380: `downloadJSON` — iPhone の Safari は、押した直後に URL を消すと保存されないことがあるので、少し待ってから消す
-- 20386: `exportData`
-- 20390: `exportDataInner`
-- 20398: `buildBackupPayload` — バックアップの中身（手動の書き出しと ☁️ConoHa 同期で共通）
+- 20386: `downloadJSON` — iPhone の Safari は、押した直後に URL を消すと保存されないことがあるので、少し待ってから消す
+- 20392: `exportData`
+- 20396: `exportDataInner`
+- 20404: `buildBackupPayload` — バックアップの中身（手動の書き出しと ☁️ConoHa 同期で共通）
 
-## ☁️ ConoHa 同期（v15.69）：第1段階＝自動でサーバに預ける／第2段階＝別の端末（PCなど）で読み込む（20481行〜）
+## ☁️ ConoHa 同期（v15.69）：第1段階＝自動でサーバに預ける／第2段階＝別の端末（PCなど）で読み込む（20487行〜）
 
-- 20488: `getSyncCfg`
-- 20489: `setSyncCfg`
-- 20490: `syncReady`
-- 20491: `syncDefaultDevice`
-- 20493: `syncMarkDirty`
+- 20494: `getSyncCfg`
+- 20495: `setSyncCfg`
+- 20496: `syncReady`
+- 20497: `syncDefaultDevice`
+- 20499: `syncMarkDirty`
 
-### 双方向の同期（v15.70）：項目ごとの「最後に変えた時刻」を持ち、両方の端末で変えたときは新しいほうを残して混ぜる（20500行〜）
+### 双方向の同期（v15.70）：項目ごとの「最後に変えた時刻」を持ち、両方の端末で変えたときは新しいほうを残して混ぜる（20506行〜）
 
-- 20505: `syncUnits` — 時刻は端末ごとに _syncstamps（{ユニット:変えた時刻}）。消したユニットも消した時刻を残す（消したことも新しいほうが勝つ）。
-- 20524: `syncElKey` — 一覧の1件を見分ける鍵：uid → t（記録した時刻）→ 中身そのもの（食べたものの名前など）
-- 20526: `syncElTime` — 一覧の並び：時刻のあるものは時刻順（翌日のものは後ろ）、ないものは入れた順
-- 20531: `syncBuild` — ユニットから中身を組み立て直す（syncUnits の逆）
-- 20550: `getSyncStamps`
-- 20554: `saveSyncStamps`
-- 20562: `syncStampNow` — 前に見たときと比べて、変わった・消えたユニットに今の時刻を付ける（はじめては基準を覚えるだけ）
-- 20572: `syncStampSoon`
-- 20574: `syncDupSig` — 重複を見分けるしるし：種類・名前と時刻（時刻のない記録は重複を見ない）
-- 20582: `syncArchKey` — 年ごとに ConoHa に置いている年の記録のユニットか（logs / dailies / todos / modeLog の日付から）
-- 20587: `syncGateRecUnion`
-- 20595: `syncGateUnion`
-- 20601: `syncMerge`
-- 20627: `_hex`
-- 20629: `syncDeriveKeys` — 合言葉 → 暗号の鍵（端末の中だけ）とサーバに見せる値。どの端末でも同じ合言葉なら同じ値になる
-- 20635: `syncAesKey`
-- 20637: `syncStreamBytes`
-- 20639: `syncEncode` — 形式："HS1"＋圧縮(1)/なし(0)＋IV(12)＋暗号文
-- 20646: `syncDecode`
-- 20653: `syncFetch`
-- 20658: `syncErrMsg`
-- 20660: `syncUpload` — 今のデータを送る。force＝別の端末の新しいデータがあっても、この端末の内容で上書きする（前の版はサーバに残る）
-- 20688: `syncMeta`
-- 20690: `syncDownload` — サーバのデータ（id があればその版）を取ってきて、中身を返す
-- 20698: `syncMergeFromServer`
-- 20715: `syncApply` — asChange＝この端末の変更として扱う（過去の版に戻したとき：戻した所に今の時刻を付けて、次に送ると他の端末でも勝つ）
-- 20733: `syncPullInteractive`
-- 20747: `syncPutArchive` — 年ごとに書き出した記録（アーカイブ）を ConoHa にも預ける（版とは別の、消えない場所。暗号化は同じ）
-- 20758: `syncListArchives`
-- 20759: `syncGetArchive`
-- 20765: `syncViewRemote` — ConoHa の過去の版・年ごとの記録を「見るだけ」で開く
-- 20771: `syncMergeArchiveInteractive`
-- 20779: `fmtSyncTime`
+- 20511: `syncUnits` — 時刻は端末ごとに _syncstamps（{ユニット:変えた時刻}）。消したユニットも消した時刻を残す（消したことも新しいほうが勝つ）。
+- 20530: `syncElKey` — 一覧の1件を見分ける鍵：uid → t（記録した時刻）→ 中身そのもの（食べたものの名前など）
+- 20532: `syncElTime` — 一覧の並び：時刻のあるものは時刻順（翌日のものは後ろ）、ないものは入れた順
+- 20537: `syncBuild` — ユニットから中身を組み立て直す（syncUnits の逆）
+- 20556: `getSyncStamps`
+- 20560: `saveSyncStamps`
+- 20568: `syncStampNow` — 前に見たときと比べて、変わった・消えたユニットに今の時刻を付ける（はじめては基準を覚えるだけ）
+- 20578: `syncStampSoon`
+- 20580: `syncDupSig` — 重複を見分けるしるし：種類・名前と時刻（時刻のない記録は重複を見ない）
+- 20588: `syncArchKey` — 年ごとに ConoHa に置いている年の記録のユニットか（logs / dailies / todos / modeLog の日付から）
+- 20593: `syncGateRecUnion`
+- 20601: `syncGateUnion`
+- 20607: `syncMerge`
+- 20633: `_hex`
+- 20635: `syncDeriveKeys` — 合言葉 → 暗号の鍵（端末の中だけ）とサーバに見せる値。どの端末でも同じ合言葉なら同じ値になる
+- 20641: `syncAesKey`
+- 20643: `syncStreamBytes`
+- 20645: `syncEncode` — 形式："HS1"＋圧縮(1)/なし(0)＋IV(12)＋暗号文
+- 20652: `syncDecode`
+- 20659: `syncFetch`
+- 20664: `syncErrMsg`
+- 20666: `syncUpload` — 今のデータを送る。force＝別の端末の新しいデータがあっても、この端末の内容で上書きする（前の版はサーバに残る）
+- 20694: `syncMeta`
+- 20696: `syncDownload` — サーバのデータ（id があればその版）を取ってきて、中身を返す
+- 20704: `syncMergeFromServer`
+- 20721: `syncApply` — asChange＝この端末の変更として扱う（過去の版に戻したとき：戻した所に今の時刻を付けて、次に送ると他の端末でも勝つ）
+- 20739: `syncPullInteractive`
+- 20753: `syncPutArchive` — 年ごとに書き出した記録（アーカイブ）を ConoHa にも預ける（版とは別の、消えない場所。暗号化は同じ）
+- 20764: `syncListArchives`
+- 20765: `syncGetArchive`
+- 20771: `syncViewRemote` — ConoHa の過去の版・年ごとの記録を「見るだけ」で開く
+- 20777: `syncMergeArchiveInteractive`
+- 20785: `fmtSyncTime`
 
-### 🏠 控えのサーバ（自宅など・v15.163）（20780行〜）
+### 🏠 控えのサーバ（自宅など・v15.163）（20786行〜）
 
-- 20786: `mirrorCfg`
-- 20787: `setMirrorCfg`
-- 20788: `mirrorReady`
-- 20790: `mirrorUrlOk` — https のページからは http:// に送れない（ブラウザが止める）。試験用に 127.0.0.1 / localhost だけは http も通す
-- 20791: `mirrorFetch`
-- 20792: `mirrorPut`
-- 20804: `mirrorSendNow`
-- 20805: `mirrorPutArchive`
-- 20812: `mirrorTick` — この端末に ConoHa へ送っていない変更があるときは待つ（ConoHa に送れたときに一緒に送られる）
-- 20819: `renderMirrorBox`
-- 20850: `syncAutoTick` — 毎分：変更があってから2分たったら送る（失敗が続くときは5分あける）
-- 20860: `syncCheckRemote` — 開いたとき・画面に戻ったとき：サーバの方が新しければ読み込む（この端末に送っていない変更があれば聞く）
-- 20878: `propPeriodicCheck`
-- 20884: `syncPeriodicCheck`
+- 20792: `mirrorCfg`
+- 20793: `setMirrorCfg`
+- 20794: `mirrorReady`
+- 20796: `mirrorUrlOk` — https のページからは http:// に送れない（ブラウザが止める）。試験用に 127.0.0.1 / localhost だけは http も通す
+- 20797: `mirrorFetch`
+- 20798: `mirrorPut`
+- 20810: `mirrorSendNow`
+- 20811: `mirrorPutArchive`
+- 20818: `mirrorTick` — この端末に ConoHa へ送っていない変更があるときは待つ（ConoHa に送れたときに一緒に送られる）
+- 20825: `renderMirrorBox`
+- 20856: `syncAutoTick` — 毎分：変更があってから2分たったら送る（失敗が続くときは5分あける）
+- 20866: `syncCheckRemote` — 開いたとき・画面に戻ったとき：サーバの方が新しければ読み込む（この端末に送っていない変更があれば聞く）
+- 20884: `propPeriodicCheck`
+- 20890: `syncPeriodicCheck`
 
-## 📨 Claude からの提案（限定書き込み・v15.78）：Muse が propose.php に置いた暗号化され…（20902行〜）
+## 📨 Claude からの提案（限定書き込み・v15.78）：Muse が propose.php に置いた暗号化され…（20908行〜）
 
-- 20910: `propUrl`
-- 20911: `propFetch`
-- 20915: `propLoad`
-- 20916: `propSave`
-- 20917: `getPropCache`
-- 20918: `getPropDone`
-- 20919: `markPropDone`
-- 20921: `propPeriodKeyOk` — 期間キーがアプリの形か（pkParse で読めて、中身も正しい）
-- 20932: `_propStr`
-- 20933: `_propInt`
-- 20935: `propCheckOp` — 1つの op を確かめて、受け付ける項目だけにした形を返す（だめなら {err}）。dup＝もうあるので反映しない
-- 20981: `propShopDup` — 買物リストに同じ文面の、まだ買っていない項目があるか
-- 20983: `propValidate` — 提案全体を確かめる → {ok, ops:[{op,dup}], reason, err}
-- 20996: `propRefresh` — サーバの保留中の一覧を見て、新しい提案を取ってくる（同期のついで）
-- 21025: `propItems` — 表示用：今のデータで確かめ直した提案の一覧（反映待ち）と、読めない・形が違うもの
-- 21031: `propPickedColor` — 🎨 提案の予定に自分で選んだ色（提案ID→操作の番号→色。端末の中だけ・決めたら消す）（v15.94）
-- 21032: `propDecide`
-- 21079: `propDeleteBad`
-- 21086: `propOpText` — 提案の1つの操作を読みやすく
-- 21096: `proposalsCard` — ホームの「📨 Claude からの提案」カード（反映待ちがあるときだけ）
-- 21137: `renderSyncPanel` — ⚙設定のカード
-- 21257: `importData`
-- 21280: `backupSummary`
-- 21293: `applyBackupPayload` — バックアップの中身を今のデータに反映する（手動の読込と ☁️ConoHa から読み込むで共通。今のデータは上書き）
+- 20916: `propUrl`
+- 20917: `propFetch`
+- 20921: `propLoad`
+- 20922: `propSave`
+- 20923: `getPropCache`
+- 20924: `getPropDone`
+- 20925: `markPropDone`
+- 20927: `propPeriodKeyOk` — 期間キーがアプリの形か（pkParse で読めて、中身も正しい）
+- 20938: `_propStr`
+- 20939: `_propInt`
+- 20941: `propCheckOp` — 1つの op を確かめて、受け付ける項目だけにした形を返す（だめなら {err}）。dup＝もうあるので反映しない
+- 20987: `propShopDup` — 買物リストに同じ文面の、まだ買っていない項目があるか
+- 20989: `propValidate` — 提案全体を確かめる → {ok, ops:[{op,dup}], reason, err}
+- 21002: `propRefresh` — サーバの保留中の一覧を見て、新しい提案を取ってくる（同期のついで）
+- 21031: `propItems` — 表示用：今のデータで確かめ直した提案の一覧（反映待ち）と、読めない・形が違うもの
+- 21037: `propPickedColor` — 🎨 提案の予定に自分で選んだ色（提案ID→操作の番号→色。端末の中だけ・決めたら消す）（v15.94）
+- 21038: `propDecide`
+- 21085: `propDeleteBad`
+- 21092: `propOpText` — 提案の1つの操作を読みやすく
+- 21102: `proposalsCard` — ホームの「📨 Claude からの提案」カード（反映待ちがあるときだけ）
+- 21143: `renderSyncPanel` — ⚙設定のカード
+- 21263: `importData`
+- 21286: `backupSummary`
+- 21299: `applyBackupPayload` — バックアップの中身を今のデータに反映する（手動の読込と ☁️ConoHa から読み込むで共通。今のデータは上書き）
 
-### バックアップの閲覧（読み取り専用・現在のデータは上書きしない）（21376行〜）
+### バックアップの閲覧（読み取り専用・現在のデータは上書きしない）（21382行〜）
 
-- 21378: `viewBackupFile`
-- 21388: `viewBackupPayload` — バックアップの中身を「見るだけ」で開く（今のデータは保存も上書きもしない）。ファイルからと ☁️ConoHa から（過去の版・年ごとの記録）で共通
-- 21443: `exitBackupView`
-- 21452: `renderAddNapModal`
-- 21501: `renderAddAwakeModal`
-- 21543: `recentMedNames` — 過去に記録した薬名（よく使う候補）
-- 21550: `renderAddMedModal`
-- 21600: `renderTemptationModal` — 🚪 外に飲みに行きたくなったら押す「踏みとどまりボタン」
-- 21734: `renderAddEjacModal`
-- 21796: `renderEditSessionModal`
-- 21847: `renderCustomTodoModal`
-- 22155: `renderEditCheckTimeModal`
+- 21384: `viewBackupFile`
+- 21394: `viewBackupPayload` — バックアップの中身を「見るだけ」で開く（今のデータは保存も上書きもしない）。ファイルからと ☁️ConoHa から（過去の版・年ごとの記録）で共通
+- 21449: `exitBackupView`
+- 21458: `renderAddNapModal`
+- 21507: `renderAddAwakeModal`
+- 21549: `recentMedNames` — 過去に記録した薬名（よく使う候補）
+- 21556: `renderAddMedModal`
+- 21606: `renderTemptationModal` — 🚪 外に飲みに行きたくなったら押す「踏みとどまりボタン」
+- 21740: `renderAddEjacModal`
+- 21802: `renderEditSessionModal`
+- 21853: `renderCustomTodoModal`
+- 22161: `renderEditCheckTimeModal`
 
-### 🕒 モードの時間を直すモーダル（22188行〜）
+### 🕒 モードの時間を直すモーダル（22194行〜）
 
-### 🕒 モードの時間を挿入するモーダル（22191行〜）
+### 🕒 モードの時間を挿入するモーダル（22197行〜）
 
-- 22193: `openModeInsert` — 記録し忘れた時間を後から埋めたり、長いモードの途中に別のモードを差し込む。
-- 22206: `renderModeCheckModal` — 🩺 モードの記録の点検：見つかった問題をひとつずつ、どう直すか選ぶ
-- 22277: `renderModeInsertModal`
-- 22365: `openModeTimeEdit`
-- 22374: `renderModeTimeModal`
-- 22504: `renderEditTimerModal`
+- 22199: `openModeInsert` — 記録し忘れた時間を後から埋めたり、長いモードの途中に別のモードを差し込む。
+- 22212: `renderModeCheckModal` — 🩺 モードの記録の点検：見つかった問題をひとつずつ、どう直すか選ぶ
+- 22283: `renderModeInsertModal`
+- 22371: `openModeTimeEdit`
+- 22380: `renderModeTimeModal`
+- 22510: `renderEditTimerModal`
 
-## 起動（22555行〜）
+## 起動（22561行〜）
 
-### 入力画面（モーダル）の外側を押したとき（v15.129）（22588行〜）
+### 入力画面（モーダル）の外側を押したとき（v15.129）（22594行〜）
 
-- 22593: `isTypingEl`
+- 22599: `isTypingEl`
 
-### 入力中は、同期などの裏の描き直しを待つ（v15.129）（22600行〜）
+### 入力中は、同期などの裏の描き直しを待つ（v15.129）（22606行〜）
 
-- 22603: `isEditingNow`
-- 22604: `bgRender`
-- 22662: `updateNowLine` — 現在時刻ラインだけを再描画なしで自動更新（30秒ごと）
+- 22609: `isEditingNow`
+- 22610: `bgRender`
+- 22668: `updateNowLine` — 現在時刻ラインだけを再描画なしで自動更新（30秒ごと）

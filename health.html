@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.170"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.171"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -15537,8 +15537,14 @@ async function aiScheduleChatSend(vd){
 function getTodo(dateStr){
   return state.todos[dateStr] || {};
 }
+// ルーティン（タイマー）が動いているか（1回だけの開始〜終了・複数回の開いている回）
+function todoRecRunning(t){ return !!(t&&((t.startTime&&!t.endTime)||(Array.isArray(t.sessions)&&t.sessions.some(x=>x&&x.startTime&&!x.endTime)))); }
 function setTodo(dateStr, id, data){
   if(!state.todos[dateStr]) state.todos[dateStr]={};
+  // 🕒 ルーティンのタイマーを ▶ 開始したら、表示するモードへ（今のモードがその中に無いとき・最初のモード。終えても戻さない）（v15.171）
+  try{ const it=getTodoItems().find(x=>x.id===id&&x.type==="timer");
+    if(it&&!todoRecRunning(state.todos[dateStr][id])&&todoRecRunning(data)){ const ms=itemModes(it).filter(k=>lifeModeDef(k));
+      if(ms.length&&!ms.includes(currentLifeModeKey())) autoSwitchModeFor(ms[0],it.label); } }catch(_){}
   state.todos[dateStr][id] = data;
   recordSave(todoSaveLabel(id),mdLabel(dateStr),"todo:"+dateStr+":"+id);
   safeSet(STORAGE_KEY+"_todo", JSON.stringify(todosForSave()));
