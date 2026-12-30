@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.169"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.170"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -5196,10 +5196,15 @@ function ctTimerRec(vd,ct){ const d=ctTimerDay(vd,ct), r=(state.todos[d]||{})[ct
 // 今日と前2日のうち、計測中のもの（ルーティンのタイマー式・定期ルーティンの時間計測式）。日をまたいで続いているものも拾う
 // ▶ 予定の「開始だけ先に記録」（v15.167）：daily.actStarts=[{uid,evUid,title,color,at,fromTask?}]（予定の日に置く）。
 //   終えるときに実績の画面を開き、開始＝記録した時刻・終了＝今 を入れる。保存すると開始の記録は消える
+// 🕒 開始したら紐づくモードへ（v15.170）。終えても戻さない。全画面（睡眠前・ケアなど）の間は触らない
+function autoSwitchModeFor(key,what){ try{ if(!key||!lifeModeDef(key)||state.sleepMode||state.selfMode) return false;
+  if(currentLifeModeKey()===key) return false; switchLifeMode(key); const d=lifeModeDef(key);
+  setTimeout(()=>showToast(`${d.icon} ${what?what+"：":""}${d.label}モードに切り替えました`,d.color),0); return true; }catch(_){ return false; } }
 function actStartsOf(ds){ const L=getDaily(ds).actStarts; return Array.isArray(L)?L:[]; }
 function actStartFor(ds,evUid){ return evUid==null?null:actStartsOf(ds).find(x=>x&&String(x.evUid)===String(evUid))||null; }
 function actStartBegin(ds,ev){ const L=[...actStartsOf(ds)].filter(x=>String(x.evUid)!==String(ev.evUid)); let uid=Date.now(); while(L.some(x=>x.uid===uid)) uid++;
-  L.push({uid,evUid:ev.evUid,title:ev.title||"予定",color:ev.color||"#f472b6",at:new Date().toISOString(),...(ev.fromTask?{fromTask:ev.fromTask}:{})}); setDaily(ds,{actStarts:L}); return uid; }
+  L.push({uid,evUid:ev.evUid,title:ev.title||"予定",color:ev.color||"#f472b6",at:new Date().toISOString(),...(ev.fromTask?{fromTask:ev.fromTask}:{})}); setDaily(ds,{actStarts:L});
+  if(ev.mode) autoSwitchModeFor(ev.mode,ev.title); return uid; }
 function actStartCancel(ds,uid){ setDaily(ds,{actStarts:actStartsOf(ds).filter(x=>x.uid!==uid)}); }
 // その日の0時から数えた分 → 時・分・翌日か（0未満は0時、2日目より先は翌日の23:59 にとどめる）
 function actStartHM(ds,t){ let mm=Math.round((t-parseDS(ds).getTime())/60000); mm=Math.max(0,Math.min(2879,mm)); const nx=mm>=1440; if(nx) mm-=1440; return {h:Math.floor(mm/60),m:mm%60,next:nx}; }
@@ -5213,9 +5218,9 @@ function actStartControls(vd){
   if(state.editEventUid==null) return null;
   const T=todayStr(); if(vd<addDays(T,-1)||vd>addDays(T,1)) return null;   // 前の日〜次の日の予定だけ（夜中をまたぐ予定にも）
   const cur=actStartFor(vd,state.editEventUid);
-  if(!cur){ const b=btn({style:{width:"100%",padding:"9px",background:"transparent",border:"1px solid #22c55e",borderRadius:"8px",color:"#4ade80",cursor:"pointer",fontSize:"13px",fontWeight:700,marginBottom:"10px",fontFamily:"inherit"}},"▶ 今から開始（開始の時刻だけ先に記録）");
+  if(!cur){ const b=btn({style:{width:"100%",padding:"9px",background:"transparent",border:"1px solid #22c55e",borderRadius:"8px",color:"#4ade80",cursor:"pointer",fontSize:"13px",fontWeight:700,marginBottom:"10px",fontFamily:"inherit"}},(()=>{ const md=state.newEvMode&&lifeModeDef(state.newEvMode); return md?`▶ 今から開始（${md.icon} ${md.label}モードへ）`:"▶ 今から開始（開始の時刻だけ先に記録）"; })());
     b.setAttribute('data-actstart','1');
-    b.addEventListener('click',()=>{ actStartBegin(vd,{evUid:state.editEventUid,title:state.newEvTitle,color:state.newEvColor,fromTask:state.newEvFromTask||null}); const n=new Date(); showToast(`▶ ${state.newEvTitle||"予定"}：${hhmm(n.getHours(),n.getMinutes())} に開始しました（終えたら ⏹ で実績に）`,"#22c55e"); render(); });
+    b.addEventListener('click',()=>{ actStartBegin(vd,{evUid:state.editEventUid,title:state.newEvTitle,color:state.newEvColor,mode:state.newEvMode||null,fromTask:state.newEvFromTask||null}); const n=new Date(); showToast(`▶ ${state.newEvTitle||"予定"}：${hhmm(n.getHours(),n.getMinutes())} に開始しました（終えたら ⏹ で実績に）`,"#22c55e"); render(); });
     return b; }
   const st=new Date(cur.at), box=div({style:{padding:"9px 11px",borderRadius:"8px",border:"1px solid #22c55e66",background:"#22c55e12",marginBottom:"10px"}}); box.setAttribute('data-actstarting',String(cur.uid));
   box.appendChild(div({style:{fontSize:"12px",fontWeight:700,color:"#4ade80",marginBottom:"6px"}},`⏱ ${hhmm(st.getHours(),st.getMinutes())} から実施中・経過 ${fmtDur(Math.max(0,Date.now()-st.getTime()))}`));
@@ -6358,7 +6363,7 @@ function openGoalAsEvent(node, targetDate){
   state.newEvDate=target; state.newEvEndDate=null; state.newEvTitle="🎯 "+text;
   state.newEvH=now.getHours(); state.newEvM=0;
   state.newEvEndH=Math.min(23,now.getHours()+1); state.newEvEndM=0; state.newEvEndNextDay=false;
-  state.newEvRepeat="none"; state.newEvColor=EV_DEFAULT;
+  state.newEvRepeat="none"; state.newEvColor=EV_DEFAULT;state.newEvMode=null;
   state.newEvWeekdays=[parseDS(target).getDay()];
   state.newEvFromTask=null; state.newEvAllDay=false; state.newEvRefOnly=false; state.newEvPlace=""; state.newEvNote=""; state.newEvPreDays=0;state.newEvRemind=evRemindOf(node);   // ⏰ 目標のリマインドの印は、作る予定にも引き継ぐ
   state.newEvGoalId=(node&&node.id)||null;   // この予定がどの目標から来たかを覚える
@@ -8782,7 +8787,7 @@ function openAddEvent(vd, startH, startM){
   state.newEvDate=vd;state.newEvEndDate=null;
   state.newEvTitle="";state.newEvH=sh;state.newEvM=sm;
   state.newEvEndH=(sh+1)%24;state.newEvEndM=sm;state.newEvEndNextDay=(sh+1)>=24;
-  state.newEvRepeat="none";state.newEvColor=EV_DEFAULT;
+  state.newEvRepeat="none";state.newEvColor=EV_DEFAULT;state.newEvMode=null;
   state.newEvWeekdays=[parseDS(vd).getDay()];
   state.newEvFromTask=null;state.newEvGoalId=null;state.newEvNdId=null;state.newEvAlexa=null;state.newEvAllDay=false;state.newEvRefOnly=false;state.newEvPlace="";state.newEvNote="";state.newEvPreDays=0;state.newEvRemind=null;
   render();
@@ -11764,7 +11769,7 @@ function collectSearchItems(){
         onTap:()=>{ state.widget=false; state.viewDate=dsk; state.tab="予定"; state.scheduleSubTab="日";
           state.modal="addEvent";state.editEventUid=e.uid;state.editEventIsRepeat=false;state.editEventDate=dsk;state.eventEditMode=false;
           state.newEvTitle=e.title;state.newEvH=e.startH;state.newEvM=e.startM;state.newEvEndH=e.endH;state.newEvEndM=e.endM;
-          state.newEvRepeat="none";state.newEvColor=e.color||EV_DEFAULT;state.newEvWeekdays=[parseDS(dsk).getDay()];state.newEvDate=dsk;state.newEvEndDate=e.endDate||null;
+          state.newEvRepeat="none";state.newEvColor=e.color||EV_DEFAULT;state.newEvMode=e.mode||null;state.newEvWeekdays=[parseDS(dsk).getDay()];state.newEvDate=dsk;state.newEvEndDate=e.endDate||null;
           state.newEvFromTask=e.fromTask||null;state.newEvGoalId=e.goalId||null;state.newEvNdId=e.ndId||null;state.newEvAlexa=e.alexa||null;state.newEvAllDay=!!e.allDay;state.newEvRefOnly=!!e.refOnly;state.newEvPlace=e.place||"";state.newEvNote=e.note||"";state.newEvPreDays=e.preDays||0;state.newEvRemind=evRemindOf(e);state.editScope="this";render(); }});
     });
   });
@@ -11777,7 +11782,7 @@ function collectSearchItems(){
       onTap:()=>{ state.widget=false; state.tab="予定"; state.scheduleSubTab="日"; state.viewDate=todayStr();
         state.modal="addEvent";state.editEventUid=e.uid;state.editEventIsRepeat=true;state.editEventDate=todayStr();state.eventEditMode=false;
         state.newEvTitle=e.title;state.newEvH=e.startH;state.newEvM=e.startM;state.newEvEndH=e.endH;state.newEvEndM=e.endM;
-        state.newEvRepeat=e.repeatType||"weekly";state.newEvColor=e.color||EV_DEFAULT;
+        state.newEvRepeat=e.repeatType||"weekly";state.newEvColor=e.color||EV_DEFAULT;state.newEvMode=e.mode||null;
         state.newEvWeekdays=(e.weekdays&&e.weekdays.length)?[...e.weekdays]:[parseDS(e.startDate||todayStr()).getDay()];state.newEvDate=todayStr();state.newEvEndDate=null;
         state.newEvFromTask=e.fromTask||null;state.newEvGoalId=e.goalId||null;state.newEvNdId=e.ndId||null;state.newEvAlexa=e.alexa||null;state.newEvAllDay=!!e.allDay;state.newEvRefOnly=!!e.refOnly;state.newEvPlace=e.place||"";state.newEvNote=e.note||"";state.newEvPreDays=e.preDays||0;state.newEvRemind=evRemindOf(e);state.editScope="this";render(); }});
   });
@@ -12185,7 +12190,7 @@ function renderDaySchedule(vd,ds,isToday){
           const owner=e2._mdStart||vd;
           state.modal="addEvent";state.editEventUid=e2.uid;state.editEventIsRepeat=!!e2.isRepeat;state.editEventDate=owner;state.eventEditMode=false;
           state.newEvTitle=e2.title;state.newEvH=e2.startH||9;state.newEvM=e2.startM||0;state.newEvEndH=e2.endH||10;state.newEvEndM=e2.endM||0;
-          state.newEvRepeat=e2.isRepeat?e2.repeatType:"none";state.newEvColor=e2.color||EV_DEFAULT;
+          state.newEvRepeat=e2.isRepeat?e2.repeatType:"none";state.newEvColor=e2.color||EV_DEFAULT;state.newEvMode=e2.mode||null;
           state.newEvWeekdays=(e2.weekdays&&e2.weekdays.length)?[...e2.weekdays]:[parseDS(e2.startDate||vd).getDay()];
           state.newEvDate=owner;state.newEvEndDate=e2.endDate||e2._mdEnd||null;
           state.newEvFromTask=e2.fromTask||null;state.newEvGoalId=e2.goalId||null;state.newEvNdId=e2.ndId||null;state.newEvAlexa=e2.alexa||null;state.newEvAllDay=true;state.newEvRefOnly=!!e2.refOnly;state.newEvPlace=e2.place||"";state.newEvNote=e2.note||"";state.newEvPreDays=e2.preDays||0;state.newEvRemind=evRemindOf(e2);state.editScope="this";render();
@@ -12446,7 +12451,7 @@ function renderDaySchedule(vd,ds,isToday){
     state.newEvTitle=ev.title;state.newEvH=ev.startH;state.newEvM=ev.startM;
     state.newEvEndH=ev.endH;state.newEvEndM=ev.endM;
     state.newEvRepeat=ev.isRepeat?ev.repeatType:"none";
-    state.newEvColor=ev.color||EV_DEFAULT;
+    state.newEvColor=ev.color||EV_DEFAULT;state.newEvMode=ev.mode||null;
     state.newEvWeekdays=(ev.weekdays&&ev.weekdays.length)?[...ev.weekdays]:[parseDS(ev.startDate||vd).getDay()];
     state.newEvFromTask=ev.fromTask||null;
     state.newEvGoalId=ev.goalId||null; state.newEvNdId=ev.ndId||null; state.newEvAlexa=ev.alexa||null;
@@ -12926,7 +12931,7 @@ function todoItemBox(item){
     state.newEvTitle=it.text;
     state.newEvH=now.getHours();state.newEvM=0;
     state.newEvEndH=Math.min(23,now.getHours()+1);state.newEvEndM=0;
-    state.newEvRepeat="none";state.newEvColor=EV_DEFAULT;
+    state.newEvRepeat="none";state.newEvColor=EV_DEFAULT;state.newEvMode=null;
     state.newEvWeekdays=[parseDS(target).getDay()];
     state.newEvFromTask=it.uid; state.newEvGoalId=null; state.newEvNdId=null; state.newEvAlexa=null;
     state.newEvPlace="";state.newEvNote=(it.note||"");
@@ -13391,8 +13396,16 @@ function renderAddEventModal(vd){
   }
 
   // 色選択
-  m.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"6px"}},"色"));
-  m.appendChild(div({style:{marginBottom:"12px"}},[colorPickerRow(state.newEvColor,c=>{state.newEvColor=c;render();})]));
+  m.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"6px"}},"モード・色"));
+  // 🕒 モード（v15.170）：選ぶとそのモードの色になり、「▶ 今から開始」でそのモードに切り替わる。下の色だけ選べばモードなし
+  { const row=div({style:{display:"flex",flexWrap:"wrap",gap:"5px",marginBottom:"8px"}});
+    getLifeModes().filter(md=>!md.care).forEach(md=>{ const on=state.newEvMode===md.key;
+      const c=btn({style:{padding:"4px 9px",borderRadius:"999px",border:`1px solid ${on?md.color:"#334155"}`,background:on?md.color+"26":"transparent",color:on?md.color:"#94a3b8",fontSize:"11px",fontWeight:on?700:500,cursor:"pointer",fontFamily:"inherit"}},`${md.icon} ${md.label}`);
+      c.setAttribute('data-evmode',md.key);
+      c.addEventListener('click',()=>{ if(on){ state.newEvMode=null; } else { state.newEvMode=md.key; state.newEvColor=md.color; } render(); });
+      row.appendChild(c); });
+    m.appendChild(row); }
+  m.appendChild(div({style:{marginBottom:"12px"}},[colorPickerRow(state.newEvMode?null:state.newEvColor,c=>{state.newEvColor=c;state.newEvMode=null;render();})]));
 
   // 繰り返し選択（選択した日付の情報から動的にオプション生成）
   const baseDate=isRepEdit?vd:(state.newEvDate||vd);
@@ -13500,7 +13513,7 @@ function renderAddEventModal(vd){
         const isNone=state.newEvRepeat==="none";
         // 複数日予定（開始日<終了日・単発のみ）は終日扱いで endDate を保存
         const mdEnd=(!isRepEdit && isNone && state.newEvEndDate && state.newEvEndDate>targetDate)?state.newEvEndDate:null;
-        const evData={title:state.newEvTitle.trim(),startH:state.newEvH,startM:state.newEvM,endH:state.newEvEndH,endM:state.newEvEndM,endNextDay:!!state.newEvEndNextDay,color:state.newEvColor,allDay:mdEnd?true:!!state.newEvAllDay,refOnly:!!state.newEvRefOnly,...(mdEnd?{endDate:mdEnd}:{}),...(evPlace?{place:evPlace}:{}),...(evNote?{note:evNote}:{}),...(ft?{fromTask:ft}:{}),...(evPre>0?{preDays:evPre}:{}),...(state.newEvRemind?{remind:remindStored(state.newEvRemind,!(mdEnd||state.newEvAllDay),(state.newEvH||0)*60+(state.newEvM||0))}:{}),...(state.newEvGoalId?{goalId:state.newEvGoalId}:{}),...(state.newEvNdId?{ndId:state.newEvNdId}:{}),...(state.newEvAlexa&&state.newEvAlexa.t?{alexa:state.newEvAlexa}:{})};
+        const evData={title:state.newEvTitle.trim(),startH:state.newEvH,startM:state.newEvM,endH:state.newEvEndH,endM:state.newEvEndM,endNextDay:!!state.newEvEndNextDay,color:state.newEvColor,...(state.newEvMode&&lifeModeDef(state.newEvMode)?{mode:state.newEvMode}:{}),allDay:mdEnd?true:!!state.newEvAllDay,refOnly:!!state.newEvRefOnly,...(mdEnd?{endDate:mdEnd}:{}),...(evPlace?{place:evPlace}:{}),...(evNote?{note:evNote}:{}),...(ft?{fromTask:ft}:{}),...(evPre>0?{preDays:evPre}:{}),...(state.newEvRemind?{remind:remindStored(state.newEvRemind,!(mdEnd||state.newEvAllDay),(state.newEvH||0)*60+(state.newEvM||0))}:{}),...(state.newEvGoalId?{goalId:state.newEvGoalId}:{}),...(state.newEvNdId?{ndId:state.newEvNdId}:{}),...(state.newEvAlexa&&state.newEvAlexa.t?{alexa:state.newEvAlexa}:{})};
         const newWds=isW(state.newEvRepeat)?((state.newEvWeekdays&&state.newEvWeekdays.length)?[...state.newEvWeekdays].sort((a,b)=>a-b):[parseDS(targetDate).getDay()]):null;
         // 単発の予定を編集したときは**同じuidのまま**保存する。uidが変わると、この予定を指している
         // 他の記録（🫂つながる予定・実績のメモ・「やった」印など）との結びつきが切れてしまうため。
@@ -13521,7 +13534,7 @@ function renderAddEventModal(vd){
             if(isNone) addSingle(); else state.repeatEvents.push(mkRepeat(vd));
           } else { // すべて
             if(isNone){ state.repeatEvents=state.repeatEvents.filter(e=>e.uid!==orig.uid); addSingle(); }
-            else { Object.assign(orig,evData,{repeatType:state.newEvRepeat}); if(newWds)orig.weekdays=newWds; else delete orig.weekdays; if(!evData.remind) delete orig.remind; }
+            else { Object.assign(orig,evData,{repeatType:state.newEvRepeat}); if(!evData.mode) delete orig.mode; if(newWds)orig.weekdays=newWds; else delete orig.weekdays; if(!evData.remind) delete orig.remind; }
           }
         } else {
           // 単発の編集 or 新規作成（日付を変更した場合は元の日から移動。複数日予定は起点日が所有日）
@@ -13646,7 +13659,9 @@ function ctElapsedMs(rec){
 function startCustomTodoTimer(vd,ct){ const cur=(state.todos[vd]||{})[ct.uid]||{};
   // 一時停止中なら続きから（区間を残す）。そうでなければ新しく測る
   const keep=cur.paused?{segs:cur.segs||[]}:{segs:undefined,durMs:undefined};
-  setTodo(vd,ct.uid,{...cur,...keep,startTime:new Date().toISOString(),endTime:null,checked:false,paused:false}); }
+  setTodo(vd,ct.uid,{...cur,...keep,startTime:new Date().toISOString(),endTime:null,checked:false,paused:false});
+  // 🕒 表示するモードを選んだ定期ルーティンは、開始したらそのモードへ（今のモードがその中に無いときだけ・最初に選んだモード）（v15.170）
+  { const ms=ctShowModes(ct).filter(k=>lifeModeDef(k)); if(ms.length&&!ms.includes(currentLifeModeKey())) autoSwitchModeFor(ms[0],cur.labelOverride||ct.label); } }
 function pauseCustomTodoTimer(vd,ct){ const cur=(state.todos[vd]||{})[ct.uid]||{}; if(!cur.startTime||cur.endTime) return;
   const now=new Date().toISOString();
   setTodo(vd,ct.uid,{...cur,segs:[...(cur.segs||[]),{s:cur.startTime,e:now}],startTime:null,endTime:null,paused:true,checked:false}); }
@@ -14281,7 +14296,7 @@ function npOpenAsEvent(k){
   state.newEvDate=target; state.newEvEndDate=null;
   state.newEvTitle=K.icon+" "+(((p.note||"").trim())||K.evTitle);
   state.newEvH=K.evH; state.newEvM=0; state.newEvEndH=K.evEndH; state.newEvEndM=0; state.newEvEndNextDay=false;
-  state.newEvRepeat="none"; state.newEvColor=K.evColor;
+  state.newEvRepeat="none"; state.newEvColor=K.evColor; state.newEvMode=null;
   state.newEvWeekdays=[parseDS(target).getDay()];
   state.newEvFromTask=null; state.newEvGoalId=null; state.newEvAllDay=false; state.newEvRefOnly=false;
   state.newEvPlace=""; state.newEvNote=""; state.newEvPreDays=0;state.newEvRemind=null;
@@ -17678,7 +17693,7 @@ function renderAchievement(vd){
           state.newEvDate=target; state.newEvEndDate=null; state.newEvTitle="🎁 "+text;
           state.newEvH=now.getHours(); state.newEvM=0;
           state.newEvEndH=Math.min(23,now.getHours()+1); state.newEvEndM=0; state.newEvEndNextDay=false;
-          state.newEvRepeat="none"; state.newEvColor=EV_DEFAULT;
+          state.newEvRepeat="none"; state.newEvColor=EV_DEFAULT;state.newEvMode=null;
           state.newEvWeekdays=[parseDS(target).getDay()];
           state.newEvFromTask=null; state.newEvGoalId=null; state.newEvNdId=null; state.newEvAlexa=null; state.newEvAllDay=false; state.newEvRefOnly=false; state.newEvPlace=""; state.newEvNote=""; state.newEvPreDays=0;state.newEvRemind=null;
           render();
@@ -21871,7 +21886,7 @@ function renderCustomTodoModal(){
       c.addEventListener('click',()=>{ const ms=ctShowModes(m0); m0.showModes=ms.includes(md.key)?ms.filter(y=>y!==md.key):[...ms,md.key]; render(); });
       chips.appendChild(c); });
     m.appendChild(chips);
-    m.appendChild(div({style:{fontSize:"10px",color:"#475569",marginBottom:"12px",lineHeight:1.5}},cur.length?"選んだモードの画面すべてに出ます（記録は同じ1つ）。":`選ばないときは既定モード（${dm?dm.icon+" "+dm.label:"生活"}）に出ます。`)); }
+    m.appendChild(div({style:{fontSize:"10px",color:"#475569",marginBottom:"12px",lineHeight:1.5}},cur.length?"選んだモードの画面すべてに出ます（記録は同じ1つ）。タイマーを ▶ 開始すると、今のモードが選んだ中に無ければ最初に選んだモードに切り替わります。":`選ばないときは既定モード（${dm?dm.icon+" "+dm.label:"生活"}）に出ます。`)); }
   // 間隔
   m.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"6px"}},"間隔"));
   const iRow=div({style:{display:"flex",gap:"8px",alignItems:"center",marginBottom:"12px"}});
