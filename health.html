@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.171"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.172"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -5200,6 +5200,23 @@ function ctTimerRec(vd,ct){ const d=ctTimerDay(vd,ct), r=(state.todos[d]||{})[ct
 function autoSwitchModeFor(key,what){ try{ if(!key||!lifeModeDef(key)||state.sleepMode||state.selfMode) return false;
   if(currentLifeModeKey()===key) return false; switchLifeMode(key); const d=lifeModeDef(key);
   setTimeout(()=>showToast(`${d.icon} ${what?what+"：":""}${d.label}モードに切り替えました`,d.color),0); return true; }catch(_){ return false; } }
+// 紐づくモードが複数あるときは、どれにするか選ぶ（v15.172）。1つなら今までどおりすぐ切り替える
+function autoSwitchModeAmong(keys,what){ const ms=(keys||[]).filter(k=>lifeModeDef(k));
+  if(!ms.length||ms.includes(currentLifeModeKey())||state.sleepMode||state.selfMode) return;
+  if(ms.length===1){ autoSwitchModeFor(ms[0],what); return; }
+  try{ const old=document.getElementById('modepick'); if(old) old.remove();
+    const ov=document.createElement('div'); ov.id='modepick'; ov.style.cssText="position:fixed;inset:0;z-index:10004;background:#0008;display:flex;align-items:flex-end;justify-content:center;padding:16px";
+    const box=document.createElement('div'); box.style.cssText="width:100%;max-width:420px;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:14px;box-sizing:border-box;font-family:inherit";
+    const h=document.createElement('div'); h.style.cssText="font-size:14px;font-weight:700;color:#e2e8f0;margin-bottom:10px"; h.textContent=`▶ ${what||"開始"}：どのモードにしますか？`; box.appendChild(h);
+    const close=()=>{ ov.remove(); };
+    ms.forEach(k=>{ const d=lifeModeDef(k); const b=document.createElement('button'); b.setAttribute('data-modepick',k);
+      b.style.cssText=`display:block;width:100%;margin-bottom:7px;padding:11px;border-radius:10px;border:1px solid ${d.color};background:${d.color}22;color:${d.color};font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;text-align:left`;
+      b.textContent=`${d.icon} ${d.label}モード`; b.addEventListener('click',()=>{ close(); autoSwitchModeFor(k,what); render(); }); box.appendChild(b); });
+    const no=document.createElement('button'); no.setAttribute('data-modepick','none'); no.textContent="切り替えない";
+    no.style.cssText="display:block;width:100%;padding:9px;border-radius:10px;border:1px solid #334155;background:transparent;color:#94a3b8;font-size:12px;cursor:pointer;font-family:inherit";
+    no.addEventListener('click',close); box.appendChild(no);
+    ov.addEventListener('click',e=>{ if(e.target===ov) close(); });
+    ov.appendChild(box); document.body.appendChild(ov); }catch(_){ autoSwitchModeFor(ms[0],what); } }
 function actStartsOf(ds){ const L=getDaily(ds).actStarts; return Array.isArray(L)?L:[]; }
 function actStartFor(ds,evUid){ return evUid==null?null:actStartsOf(ds).find(x=>x&&String(x.evUid)===String(evUid))||null; }
 function actStartBegin(ds,ev){ const L=[...actStartsOf(ds)].filter(x=>String(x.evUid)!==String(ev.evUid)); let uid=Date.now(); while(L.some(x=>x.uid===uid)) uid++;
@@ -13661,7 +13678,7 @@ function startCustomTodoTimer(vd,ct){ const cur=(state.todos[vd]||{})[ct.uid]||{
   const keep=cur.paused?{segs:cur.segs||[]}:{segs:undefined,durMs:undefined};
   setTodo(vd,ct.uid,{...cur,...keep,startTime:new Date().toISOString(),endTime:null,checked:false,paused:false});
   // 🕒 表示するモードを選んだ定期ルーティンは、開始したらそのモードへ（今のモードがその中に無いときだけ・最初に選んだモード）（v15.170）
-  { const ms=ctShowModes(ct).filter(k=>lifeModeDef(k)); if(ms.length&&!ms.includes(currentLifeModeKey())) autoSwitchModeFor(ms[0],cur.labelOverride||ct.label); } }
+  autoSwitchModeAmong(ctShowModes(ct),cur.labelOverride||ct.label); }   // 複数なら選ぶ（v15.172）
 function pauseCustomTodoTimer(vd,ct){ const cur=(state.todos[vd]||{})[ct.uid]||{}; if(!cur.startTime||cur.endTime) return;
   const now=new Date().toISOString();
   setTodo(vd,ct.uid,{...cur,segs:[...(cur.segs||[]),{s:cur.startTime,e:now}],startTime:null,endTime:null,paused:true,checked:false}); }
@@ -15543,8 +15560,7 @@ function setTodo(dateStr, id, data){
   if(!state.todos[dateStr]) state.todos[dateStr]={};
   // 🕒 ルーティンのタイマーを ▶ 開始したら、表示するモードへ（今のモードがその中に無いとき・最初のモード。終えても戻さない）（v15.171）
   try{ const it=getTodoItems().find(x=>x.id===id&&x.type==="timer");
-    if(it&&!todoRecRunning(state.todos[dateStr][id])&&todoRecRunning(data)){ const ms=itemModes(it).filter(k=>lifeModeDef(k));
-      if(ms.length&&!ms.includes(currentLifeModeKey())) autoSwitchModeFor(ms[0],it.label); } }catch(_){}
+    if(it&&!todoRecRunning(state.todos[dateStr][id])&&todoRecRunning(data)) autoSwitchModeAmong(itemModes(it),it.label); }catch(_){}   // 複数なら選ぶ（v15.172）
   state.todos[dateStr][id] = data;
   recordSave(todoSaveLabel(id),mdLabel(dateStr),"todo:"+dateStr+":"+id);
   safeSet(STORAGE_KEY+"_todo", JSON.stringify(todosForSave()));
@@ -21892,7 +21908,7 @@ function renderCustomTodoModal(){
       c.addEventListener('click',()=>{ const ms=ctShowModes(m0); m0.showModes=ms.includes(md.key)?ms.filter(y=>y!==md.key):[...ms,md.key]; render(); });
       chips.appendChild(c); });
     m.appendChild(chips);
-    m.appendChild(div({style:{fontSize:"10px",color:"#475569",marginBottom:"12px",lineHeight:1.5}},cur.length?"選んだモードの画面すべてに出ます（記録は同じ1つ）。タイマーを ▶ 開始すると、今のモードが選んだ中に無ければ最初に選んだモードに切り替わります。":`選ばないときは既定モード（${dm?dm.icon+" "+dm.label:"生活"}）に出ます。`)); }
+    m.appendChild(div({style:{fontSize:"10px",color:"#475569",marginBottom:"12px",lineHeight:1.5}},cur.length?"選んだモードの画面すべてに出ます（記録は同じ1つ）。タイマーを ▶ 開始すると、今のモードが選んだ中に無ければそのモードに切り替わります（複数なら選べます）。":`選ばないときは既定モード（${dm?dm.icon+" "+dm.label:"生活"}）に出ます。`)); }
   // 間隔
   m.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"6px"}},"間隔"));
   const iRow=div({style:{display:"flex",gap:"8px",alignItems:"center",marginBottom:"12px"}});
