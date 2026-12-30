@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.168"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.169"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -1892,7 +1892,7 @@ function updateHeaderDynamic(){
 
 // ☁️ ヘッダーの「未送信」ボタン（v15.164）：同期ONで送っていない変更があるときだけ出す。押すとすぐ送る
 let _hdrSyncSending=false;
-function hdrSyncState(){ try{ const c=getSyncCfg(); if(!c.on||!syncReady()) return null;
+function hdrSyncState(){ try{ const c=getSyncCfg(); if(!syncReady()) return null;   // 合言葉を入れた端末なら、自動で送るが OFF でも出す（v15.169）
     if(_hdrSyncSending||_syncBusy) return "busy"; if(c.conflict) return "conflict"; if(c.dirtyAt) return c.errAt?"err":"dirty"; return "idle"; }catch(_){} return null; }   // idle＝未送信なし→「☁️ 同期」（v15.168）
 function updateHdrSync(){ const b=document.getElementById('hdr-sync'); if(!b) return; const st=hdrSyncState();
   if(!st){ b.style.display='none'; return; }
@@ -1903,10 +1903,10 @@ function updateHdrSync(){ const b=document.getElementById('hdr-sync'); if(!b) re
 function hdrSyncTap(){ const st=hdrSyncState(); if(!st||st==="busy") return;
   if(st==="conflict"){ state.tab='設定'; state.widget=false; try{ openSetting('sync',true); }catch(_){} render(); return; }
   if(st==="idle"){ _hdrSyncSending=true; updateHdrSync(); const rev0=getSyncCfg().rev||0;   // 送るものが無い → 受け取る（新しい版があれば読み込む）＋提案（v15.168）
-    (async()=>{ try{ await syncCheckRemote(); _syncLastCheck=Date.now(); const c=getSyncCfg();
+    (async()=>{ try{ await syncCheckRemote(true); _syncLastCheck=Date.now(); const c=getSyncCfg();
         if(c.dirtyAt&&!c.conflict){ const r=await syncUpload(false); if(r&&!r.ok&&!r.conflict) showToast(`⚠ 送れませんでした${r.msg?`（${r.msg}）`:""}`,"#f87171"); }   // 読み込みの間に記録した分
         if((getSyncCfg().rev||0)===rev0&&!getSyncCfg().dirtyAt) showToast("☁️ 最新です（ほかの端末の新しいデータはありません）","#22c55e");
-        await propRefresh(); }
+        await propRefresh(true); }
       catch(_){ showToast("⚠ 同期できませんでした","#f87171"); }
       finally{ _hdrSyncSending=false; updateHdrSync(); render(); } })(); return; }
   _hdrSyncSending=true; updateHdrSync();
@@ -20842,8 +20842,8 @@ function syncAutoTick(now){
   syncUpload(false).then(r=>{ if(r.conflict) showToast("☁️ 別の端末のデータと自動で混ぜられませんでした（⚙設定の☁️同期で選んでください）","#f97316"); if(state.tab==="設定"||r.conflict) render(); });
 }
 // 開いたとき・画面に戻ったとき：サーバの方が新しければ読み込む（この端末に送っていない変更があれば聞く）
-async function syncCheckRemote(){
-  const c=getSyncCfg(); if(!c.on||!syncReady()||_syncBusy||c.conflict||state.viewingBackup) return;
+async function syncCheckRemote(force){
+  const c=getSyncCfg(); if((!c.on&&!force)||!syncReady()||_syncBusy||c.conflict||state.viewingBackup) return;
   if(typeof navigator!=="undefined"&&navigator.onLine===false) return;
   try{
     const m=await syncMeta(); if(!(m.rev>(c.rev||0))) return;
