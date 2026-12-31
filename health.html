@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.176"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.177"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -449,7 +449,7 @@ function dailySaveLabel(upd){
 }
 function todoSaveLabel(id){
   try{ const it=getTodoItems().find(x=>x.id===id); if(it) return `✅ ${it.label}`; }catch(_){}
-  try{ const ct=(state.customTodos||[]).find(c=>String(c.uid)===String(id)); if(ct) return `🔁 ${ct.label}`; }catch(_){}
+  try{ const ct=ctAll().find(c=>String(c.uid)===String(id)); if(ct) return `🔁 ${ct.label}`; }catch(_){}
   return "✅ ルーティン";
 }
 function pushUndo(label){
@@ -4324,7 +4324,7 @@ function customTodosForMode(modeKey,vd){
     .map(ct=>{ const tt=customTodoTimeFor(ct,vd); return {ct,tt,carry:null,sort: tt?((tt.sn?1440:0)+tt.h*60+(tt.m||0)):1e9}; });
   // 繰り越し：過去に該当したが未実施（未来日では出さない。ウィジェット／旧・予定タブと同じ判定）
   if(vd<=todayStr()){
-    (state.customTodos||[]).forEach(ct=>{
+    ctAll().forEach(ct=>{
       if(dueIds.has(ct.uid) || !ctInMode(ct,modeKey)) return;
       let occ=null; try{ occ=customTodoOccurrence(ct,vd); }catch(_){ return; }
       if(!occ||!occ.overdue||occ.checked) return;
@@ -4378,13 +4378,13 @@ function modeCustomTodoRow(vd,ct,tt,accent,carry){
     cb.addEventListener('click',(()=>{const id=ct.uid,c2={...ct},label=lbl,wasDone=done,r=rec;return()=>{
       if(c2.mode==='timer'){ if(wasDone){ uncheckCustomTodo(c2,vd); } else { stopCustomTodoTimer(vd,c2); showToast(`✅ ${label}`); } }
       else if(wasDone){ uncheckCustomTodo(c2,vd); }
-      else { completeCustomTodo(c2,vd); showToast(`✅ ${label}`); }
+      else { completeCustomTodo(c2,vd); showToast(`✅ ${label}${ctCountText(c2,vd)}`); }
     };})());
   }
   row.appendChild(cb);
   if(timeStr) row.appendChild(span({style:{flexShrink:0,fontSize:'11px',fontWeight:600,color:done?'#8a8172':'#94a3b8',minWidth:'42px'}},timeStr));
   const lw=div({style:{flex:1,minWidth:0,cursor:'pointer'}});
-  lw.appendChild(div({style:{fontSize:'14px',color:done?'#94a3b8':'#e2e8f0',textDecoration:done?'line-through':'none',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},`${lbl}${rec.noteOverride?' 📝':''}`));
+  lw.appendChild(div({style:{fontSize:'14px',color:done?'#94a3b8':'#e2e8f0',textDecoration:done?'line-through':'none',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},`${lbl}${ctCountText(ct,vd)}${rec.noteOverride?' 📝':''}`));
   if(running){ const sl=div({style:{display:'flex',alignItems:'center',gap:'6px',flexWrap:'wrap'}});
     sl.appendChild(span({style:{fontSize:'10px',color:ctTimerColor(rec)}},ctTimerStatus(rec)));
     const chip=ctStartChip(vd,ct,rec); if(chip) sl.appendChild(chip);
@@ -5259,7 +5259,7 @@ function runningTimers(){
     getTodoItems().forEach(it=>{ if(it.type!=="timer") return; const t=td[it.id]||{}; if(t.excluded) return;
       if(it.multi){ const s=(t.sessions||[]).find(x=>x.startTime&&!x.endTime); if(s) out.push({kind:"item",ds,it,label:it.label,start:s.startTime}); }
       else if(t.startTime&&!t.endTime) out.push({kind:"item",ds,it,label:it.label,start:t.startTime}); });
-    (state.customTodos||[]).forEach(ct=>{ if(ct.mode!=='timer') return; const rec=td[ct.uid]||{};
+    ctAll().forEach(ct=>{ if(ct.mode!=='timer') return; const rec=td[ct.uid]||{};
       if(ctTimerState(rec)==='running') out.push({kind:"ct",ds,ct,label:rec.labelOverride||ct.label||"定期ルーティン",start:rec.startTime,rec}); }); }
   // 🍺 飲酒中の飲み物（v15.132）：「終わった」をまだ押していない一杯（始めてから12時間以内）
   { const now=Date.now(); [T,addDays(T,-1)].forEach(ds=>(getDaily(ds).drinks||[]).forEach(dr=>{ if(!dr||dr.endHour!=null||dr.hour==null) return;
@@ -5530,7 +5530,7 @@ function renderWidgetView(vd,ds){
   const _futW=vd>todayStr();
   const dueIdsW=new Set(dueCustom.map(ct=>ct.uid));
   // 繰り越し：過去に該当したが未実施のもの（予定タブと同じ判定）
-  const carryCustom=_futW?[]:(state.customTodos||[]).filter(ct=>!dueIdsW.has(ct.uid)).map(ct=>({ct,occ:customTodoOccurrence(ct,vd)})).filter(x=>x.occ&&x.occ.overdue);
+  const carryCustom=_futW?[]:ctAll().filter(ct=>!dueIdsW.has(ct.uid)).map(ct=>({ct,occ:customTodoOccurrence(ct,vd)})).filter(x=>x.occ&&x.occ.overdue);
   const carryReal=carryCustom.filter(x=>!x.occ.snToday); // 繰越件数は開始翌日(当日扱い)を除く
   if(wSecOn('routines') && (dueRemain.length || carryCustom.length)){
     const c=div({className:"card",style:{padding:"12px 14px",marginBottom:"10px"}});
@@ -5576,7 +5576,7 @@ function renderWidgetView(vd,ds){
           sub?div({style:{display:"flex",alignItems:"center",gap:"6px",flexWrap:"wrap"}},[span({style:{fontSize:"10px",color:running?ctTimerColor(rec):"#64748b"}},sub),ctStartChip(vd,ct,rec)]):null
         ]));
       } else {
-        rrow=checkRow(false,lbl,sub,()=>{ completeCustomTodo(ct,vd); showToast(`✅ ${lbl}`); });
+        rrow=checkRow(false,`${lbl}${ctCountText(ct,vd)}`,sub,()=>{ completeCustomTodo(ct,vd); showToast(`✅ ${lbl}${ctCountText(ct,vd)}`); });
       }
       // ✏️ この日だけの変更（この日のみ削除／時刻変更／内容変更）をヴィジェットからも開ける
       const edit=btn({style:{flexShrink:0,fontSize:"12px",padding:"3px 9px",borderRadius:"6px",cursor:"pointer",fontWeight:600,border:"1px solid #334155",background:"transparent",color:"#94a3b8"}},"✏️");
@@ -8744,7 +8744,7 @@ function getActualActivities(vd){
   //  0時すぎ＝翌日に完了したものは翌日側に出す＝日付ズレ防止）。前日・当日のキーを走査。
   // 回を別の日へ動かすと、計測の記録は動かした先の日のキーに付く（v15.134）ので、前後7日のキーを見る（出す日は計測した時刻で決まる）
   Array.from({length:15},(_,i)=>addDays(vd,i-7)).forEach(DD=>{
-    (state.customTodos||[]).forEach(ct=>{
+    ctAll().forEach(ct=>{
       const rec=(state.todos[DD]||{})[ct.uid];
       if(DD!==vd&&DD!==addDays(vd,-1)&&!(rec&&(rec.startTime||(rec.segs||[]).length||(rec.checked&&rec.time)))) return;   // 前後の日は計測・完了の記録があるものだけ
       if(rec&&rec.excluded)return;      // 除外した回は実績にも出さない（予定側・ルーティンと同じ扱い）
@@ -8780,7 +8780,7 @@ function getActualActivities(vd){
     });
   });
   //  完了時刻の記録がない（チェックのみ）当日該当分は、予定時刻の位置に表示
-  (state.customTodos||[]).forEach(ct=>{
+  ctAll().forEach(ct=>{
     const rec=(state.todos[vd]||{})[ct.uid];
     if(rec&&rec.checked&&!rec.excluded&&!rec.time){ const ctLbl=rec.labelOverride||ct.label; const ctNote=rec.noteOverride?`：${rec.noteOverride}`:""; const tt=customTodoTimeFor(ct,vd); if(tt){ const sp=customTodoSpan(tt); if(sp.s<1440) acts.push({title:"✓"+ctLbl+ctNote,startMin:sp.s,endMin:Math.min(1440,sp.e),isPoint:(sp.e-sp.s)<=12,color:ct.color||"#22c55e",ctUid:ct.uid,ownDay:vd}); } }
   });
@@ -9361,7 +9361,7 @@ function renderPlanCustomTodoModal(){
   const dl=mdLabel(vd);
   // ── 情報表示モード（タップで開いたら、まず情報だけ。右上の編集で操作へ）──
   if(!pc.editMode){
-    const ctI=(state.customTodos||[]).find(c=>c.uid===pc.uid);
+    const ctI=ctAll().find(c=>c.uid===pc.uid);
     const recI=(state.todos[vd]||{})[pc.uid]||{};
     const lblI=recI.labelOverride||(ctI&&ctI.label)||pc.label||"定期ルーティン";
     const ttI=ctI?customTodoTimeFor(ctI,vd):null;
@@ -9407,7 +9407,7 @@ function renderPlanCustomTodoModal(){
     } else {
       m.appendChild(btn({style:{width:"100%",padding:"11px",border:"none",borderRadius:"8px",color:"#fff",cursor:"pointer",fontSize:"13px",fontWeight:700,marginBottom:"14px",
         background:doneI?"#334155":"linear-gradient(135deg,#22c55e,#0ea5e9)"},
-        onClick:()=>{ const _ct=(state.customTodos||[]).find(c=>c.uid===pc.uid)||pc; if(doneI){ uncheckCustomTodo(_ct,vd); showToast("未完了に戻しました"); } else { completeCustomTodo(_ct,vd); showToast(`✅ ${lblI}`); } render(); }},
+        onClick:()=>{ const _ct=ctAll().find(c=>c.uid===pc.uid)||pc; if(doneI){ uncheckCustomTodo(_ct,vd); showToast("未完了に戻しました"); } else { completeCustomTodo(_ct,vd); showToast(`✅ ${lblI}`); } render(); }},
         doneI?"↩ 未完了に戻す":"✓ 完了にする"));
     }
     const infoRow=(label,val)=> val?div({style:{marginBottom:"11px"}},[
@@ -9423,7 +9423,7 @@ function renderPlanCustomTodoModal(){
     bg.appendChild(m);return bg;
   }
   // ── 編集モード（名前・時間・メモを1フォーム＋1ボタンで「この日だけ保存」）──
-  const ct=(state.customTodos||[]).find(c=>c.uid===pc.uid);
+  const ct=ctAll().find(c=>c.uid===pc.uid);
   const rec=(state.todos[vd]||{})[pc.uid]||{};
   const baseLbl=(ct&&ct.label)||pc.label||"定期ルーティン";
   m.appendChild(div({style:{fontSize:"15px",fontWeight:700,color:"#e2e8f0",marginBottom:"2px"}},`✏️ ${rec.labelOverride||baseLbl}`));
@@ -9580,7 +9580,7 @@ function renderPlanCustomTodoModal(){
     { const on=!!pc.doneNextDay; const nb=btn({style:{width:"100%",padding:"8px",marginBottom:"8px",borderRadius:"8px",cursor:"pointer",fontSize:"12px",fontWeight:600,border:`1px solid ${on?"#38bdf8":"#334155"}`,background:on?"#0ea5e922":"transparent",color:on?"#38bdf8":"#64748b"}},on?"🌙 翌日に完了（翌日の実績へ）":"☀️ 当日に完了");
       nb.addEventListener('click',()=>{pc.doneNextDay=!pc.doneNextDay;render();}); m.appendChild(nb); }
     m.appendChild(btn({style:{width:"100%",padding:"9px",marginBottom:"6px",background:"#22c55e18",border:"1px solid #22c55e",borderRadius:"8px",color:"#4ade80",fontSize:"13px",fontWeight:600,cursor:"pointer"},
-      onClick:()=>{ const p=(vd||"").split('-'); const dt=new Date(+p[0],+p[1]-1,+p[2],pc.doneH,pc.doneM,0,0); if(pc.doneNextDay)dt.setDate(dt.getDate()+1); const _ct=(state.customTodos||[]).find(c=>c.uid===pc.uid)||pc; completeCustomTodo(_ct,vd,{time:dt.toISOString()}); state.modal=null; showToast("完了時刻を変更しました"); render(); }},"✅ 完了時刻を保存"));
+      onClick:()=>{ const p=(vd||"").split('-'); const dt=new Date(+p[0],+p[1]-1,+p[2],pc.doneH,pc.doneM,0,0); if(pc.doneNextDay)dt.setDate(dt.getDate()+1); const _ct=ctAll().find(c=>c.uid===pc.uid)||pc; completeCustomTodo(_ct,vd,{time:dt.toISOString()}); state.modal=null; showToast("完了時刻を変更しました"); render(); }},"✅ 完了時刻を保存"));
     m.appendChild(btn({style:{width:"100%",padding:"8px",marginBottom:"12px",background:"transparent",border:"1px solid #334155",borderRadius:"8px",color:"#94a3b8",cursor:"pointer",fontSize:"12px"},
       onClick:()=>{ const cur2={...((state.todos[vd]||{})[pc.uid]||{})}; delete cur2.time; setTodo(vd,pc.uid,{...cur2,checked:false}); state.modal=null; showToast("未完了に戻しました"); render(); }},"↩ 未完了に戻す"));
     m.appendChild(div({style:{borderTop:"1px solid #1e293b",margin:"0 0 10px"}}));
@@ -9790,7 +9790,7 @@ function nightGateItems(night,list){
   (list||getNightGateCfg().items||[]).forEach(x=>{
     if(x&&x.t==="item"){ const it=its.find(i=>String(i.id)===String(x.id)); if(!it) return; const t=td[it.id]||{}; if(t.excluded) return;
       out.push({key:`item:${it.id}`,label:it.label,done:isTodoDone(night,it),it}); }
-    else if(x&&x.t==="ct"){ const ct=(state.customTodos||[]).find(c=>String(c.uid)===String(x.uid)); if(!ct) return; const rec=td[ct.uid]||{};
+    else if(x&&x.t==="ct"){ const ct=ctAll().find(c=>String(c.uid)===String(x.uid)); if(!ct) return; const rec=td[ct.uid]||{};
       let due=false; try{ due=customTodoDue(ct,night); }catch(_){} let occ=null; if(!due){ try{ occ=customTodoOccurrence(ct,night); }catch(_){} }
       if(!due&&!(occ&&occ.overdue&&!occ.checked)&&!rec.checked) return; if(rec.excluded) return;   // 繰り越しをこの夜に済ませた分も ✅ で残す
       out.push({key:`ct:${ct.uid}`,label:rec.labelOverride||ct.label||"定期ルーティン",done:!!rec.checked,carry:!due,ct}); }
@@ -9879,7 +9879,7 @@ function renderNightGatePanel(){
   { const items=c.items||[], has=(t,id)=>items.some(x=>x.t===t&&String(t==="ct"?x.uid:x.id)===String(id));
     const toggle=(t,id)=>{ const nx=has(t,id)?items.filter(x=>!(x.t===t&&String(t==="ct"?x.uid:x.id)===String(id))):[...items,t==="ct"?{t,uid:id}:{t,id}]; set({items:nx}); };
     const open=!!state.nightGateItemsOpen;
-    const names=items.map(x=>{ if(x.t==="ct"){ const ct=(state.customTodos||[]).find(c=>String(c.uid)===String(x.uid)); return ct?ct.label:null; } const it=getTodoItems().find(i=>String(i.id)===String(x.id)); return it?it.label:null; }).filter(Boolean);
+    const names=items.map(x=>{ if(x.t==="ct"){ const ct=ctAll().find(c=>String(c.uid)===String(x.uid)); return ct?ct.label:null; } const it=getTodoItems().find(i=>String(i.id)===String(x.id)); return it?it.label:null; }).filter(Boolean);
     const hb=btn({style:{width:"100%",textAlign:"left",padding:"8px 10px",marginBottom:"8px",borderRadius:"8px",border:`1px solid ${open?"#a78bfa":"#334155"}`,background:open?"#a78bfa14":"#0f172a",color:names.length?"#cbd5e1":"#64748b",fontSize:"12px",cursor:"pointer",fontFamily:"inherit",lineHeight:1.5}},
       `📋 ポップアップに出すルーティン：${names.length?names.join("・"):"なし"}　${open?"✓ 閉じる":"✏️"}`);
     hb.setAttribute('data-nightgatecfg','items'); hb.addEventListener('click',()=>{ state.nightGateItemsOpen=!open; render(); }); card.appendChild(hb);
@@ -9925,7 +9925,7 @@ function ctGateDue(now){
   if(state.viewingBackup) return null; now=now||Date.now();
   const items=getCtGateCfg().items, T=todayStr(); let best=null;
   Object.keys(items).forEach(uid=>{ const c=ctGateItemCfg(uid); if(!c||!c.on) return;
-    const ct=(state.customTodos||[]).find(x=>String(x.uid)===String(uid)); if(!ct) return;
+    const ct=ctAll().find(x=>String(x.uid)===String(uid)); if(!ct) return;
     [T,addDays(T,-1)].forEach(ds=>{
       let due=false; try{ due=customTodoDue(ct,ds); }catch(_){} if(!due) return;
       const tt=customTodoTimeFor(ct,ds); if(!tt) return;
@@ -9984,7 +9984,7 @@ function gateItemsPicker(items,onSet,openKey,pre,exclUid){
   const has=(t,id)=>items.some(x=>x.t===t&&String(t==="ct"?x.uid:x.id)===String(id));
   const toggle=(t,id)=>onSet(has(t,id)?items.filter(x=>!(x.t===t&&String(t==="ct"?x.uid:x.id)===String(id))):[...items,t==="ct"?{t,uid:id}:{t,id}]);
   const open=state.gateItemsOpen===openKey;
-  const names=items.map(x=>{ if(x.t==="ct"){ const ct=(state.customTodos||[]).find(c=>String(c.uid)===String(x.uid)); return ct?ct.label:null; } const it=getTodoItems().find(i=>String(i.id)===String(x.id)); return it?it.label:null; }).filter(Boolean);
+  const names=items.map(x=>{ if(x.t==="ct"){ const ct=ctAll().find(c=>String(c.uid)===String(x.uid)); return ct?ct.label:null; } const it=getTodoItems().find(i=>String(i.id)===String(x.id)); return it?it.label:null; }).filter(Boolean);
   const hb=btn({style:{width:"100%",textAlign:"left",padding:"6px 9px",marginTop:"6px",borderRadius:"7px",border:`1px solid ${open?"#22d3ee":"#334155"}`,background:open?"#22d3ee14":"#0f172a",color:names.length?"#cbd5e1":"#64748b",fontSize:"11px",cursor:"pointer",fontFamily:"inherit",lineHeight:1.5}},
     `📋 一緒に出すルーティン：${names.length?names.join("・"):"なし"}　${open?"✓ 閉じる":"✏️"}`);
   hb.setAttribute(`data-${pre}`,'items'); hb.addEventListener('click',()=>{ state.gateItemsOpen=open?null:openKey; render(); }); w.appendChild(hb);
@@ -10003,7 +10003,7 @@ function renderCtGatePanel(){
   const cfg=getCtGateCfg(), card=div({className:"card"}); card.setAttribute('data-ctgatepanel','1');
   card.appendChild(div({style:{fontSize:"14px",fontWeight:700,color:"#e2e8f0",marginBottom:"4px"}},"🔁 定期ルーティンのお知らせ"));
   card.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"10px",lineHeight:1.7}},"選んだ定期ルーティンは、その日の開始時刻になったら全画面のお知らせを出します（寝支度のお知らせと同じ）。「済ませた（時間計測式は始める）」「延長」「今日は例外（理由を書く）」のどれかを選ぶまで閉じません。開始時刻のある定期ルーティンだけ選べます。"));
-  const list=(state.customTodos||[]);
+  const list=ctAll();
   if(!list.length){ card.appendChild(div({style:{fontSize:"12px",color:"#64748b"}},"定期ルーティンがまだありません。")); return card; }
   const setItem=(uid,pt)=>{ const items=getCtGateCfg().items; items[uid]={...CT_GATE_ITEM_DEFAULT,...(items[uid]||{}),...pt}; saveCtGateCfg(); render(); };
   const off=uid=>{ delete getCtGateCfg().items[uid]; saveCtGateCfg(); render(); };
@@ -12556,7 +12556,7 @@ function renderDaySchedule(vd,ds,isToday){
     // 繰り返し予定：この日を例外（この予定のみ削除）にしたもの
     (state.repeatEvents||[]).forEach(e=>{ if((e.exceptions||[]).includes(vd) && repeatMatches({...e,exceptions:[]}, vd)){ hiddenItems.push({label:"🔁 "+(e.title||"予定"), restore:()=>{ e.exceptions=(e.exceptions||[]).filter(x=>x!==vd); saveRepeatEvents(); showToast("予定を戻しました"); render(); }}); } });
     // 定期ルーティン：この日を除外したもの（別の日へ移動した回=movedToは「非表示」ではないので除く）
-    (state.customTodos||[]).forEach(ct=>{ const rec=(state.todos[vd]||{})[ct.uid]; if(rec&&rec.excluded&&!rec.movedTo && customTodoDue(ct,vd)){ hiddenItems.push({label:"🔁 "+(ct.label||"定期ルーティン"), restore:()=>{ const cur=(state.todos[vd]||{})[ct.uid]||{}; setTodo(vd,ct.uid,{...cur,excluded:false}); showToast("予定を戻しました"); render(); }}); } });
+    ctAll().forEach(ct=>{ const rec=(state.todos[vd]||{})[ct.uid]; if(rec&&rec.excluded&&!rec.movedTo && customTodoDue(ct,vd)){ hiddenItems.push({label:"🔁 "+(ct.label||"定期ルーティン"), restore:()=>{ const cur=(state.todos[vd]||{})[ct.uid]||{}; setTodo(vd,ct.uid,{...cur,excluded:false}); showToast("予定を戻しました"); render(); }}); } });
     if(hiddenItems.length){
       const hc=div({className:"card",style:{padding:"8px 10px",marginTop:"8px",border:"1px solid #33415577"}});
       hc.appendChild(div({style:{fontSize:"10px",fontWeight:700,color:"#94a3b8",marginBottom:"6px"}},`🙈 非表示にした予定（${hiddenItems.length}）`));
@@ -13804,7 +13804,7 @@ function appendModeOverlayModals(content){
   if(state.lifeScreen&&state.modal==="addDrink") add(renderAddDrinkModal(activeDay()));   // 🍻外飲モードから飲み物を追加
 }
 function renderCtStartModal(){
-  const E=state.ctStartEdit||{}, ct=(state.customTodos||[]).find(c=>c.uid===E.uid), rec=ct?((state.todos[E.vd]||{})[E.uid]||{}):{};
+  const E=state.ctStartEdit||{}, ct=ctAll().find(c=>c.uid===E.uid), rec=ct?((state.todos[E.vd]||{})[E.uid]||{}):{};
   const close=()=>{ state.modal=null; state.ctStartEdit=null; render(); };
   const bg=div({className:"modal-center"}); bg.addEventListener('click',close);
   const m=div({className:"modal-box",style:{maxHeight:"85vh",overflowY:"auto"}}); m.addEventListener('click',e=>e.stopPropagation()); m.setAttribute('data-ctstartmodal','1');
@@ -15441,7 +15441,7 @@ function gtSubtreeIds(id){ const f=gtFind(id); const out=[]; const walk=n=>{ out
 function rewardStatus(r){
   const tr = r.trigger || {type:'streak', days:r.days||7};
   if(tr.type==='routine'){
-    const ct=(state.customTodos||[]).find(c=>String(c.uid)===String(tr.uid));
+    const ct=ctAll().find(c=>String(c.uid)===String(tr.uid));
     const need=Math.max(1,tr.count||1), cnt=customTodoDoneCount(tr.uid);
     return {unlocked:cnt>=need, badge:`🔁${need}`, progress:cnt>=need?"🎉達成":`${cnt}/${need}回`, name:ct?ct.label:"(削除済み)"};
   }
@@ -15606,6 +15606,22 @@ function moveTodoItem(id, dir){
 }
 
 // ── たまにやること（N日/N週/Nヶ月ごとのカスタムTODO）──
+// 🔁 1日に何度も（v15.177）
+//  A. 時間計測の定期ルーティン：ct.extraTimes=[{timeH,timeM,endH,endM,endNextDay}]（2回目からの時刻・毎回同じ）。
+//     その日の回は「回ごとの定期ルーティン」に広げて扱う（uid は "元のuid~2" など。記録・お知らせ・タイマーは回ごと）
+//  B. チェックの定期ルーティン：ct.perDay=N（2以上）。チェックのたびに rec.checks に時刻を足し、N回で済み（checked）
+function ctSlotsOf(ct){ if(!ct||ct.mode!=='timer'||ct.timeH==null||!Array.isArray(ct.extraTimes)) return [];
+  const dur=(ct.endH!=null)?(((ct.endH*60+(ct.endM||0))+(ct.endNextDay?1440:0))-(ct.timeH*60+(ct.timeM||0))):null;   // 1回目と同じ長さ
+  return ct.extraTimes.filter(x=>x&&x.timeH!=null).map(x=>{ const st=x.timeH*60+(x.timeM||0); if(!(dur>0)) return {timeH:x.timeH,timeM:x.timeM||0};
+    const en=st+dur; return {timeH:x.timeH,timeM:x.timeM||0,endH:Math.floor(en/60)%24,endM:en%60,endNextDay:en>=1440}; }); }
+function ctAll(){ const out=[]; (state.customTodos||[]).forEach(ct=>{ out.push(ct); ctSlotsOf(ct).forEach((x,i)=>out.push({...ct,uid:`${ct.uid}~${i+2}`,_base:ct.uid,_slot:i+2,_slotTime:x,label:`${ct.label||""}（${i+2}回目）`,extraTimes:undefined,
+    ...(ct.labelOverride?{}:{})})); }); return out; }
+function ctBaseUid(uid){ const m=String(uid).match(/^(.*)~\d+$/); if(!m) return uid; const b=(state.customTodos||[]).find(c=>String(c.uid)===m[1]); return b?b.uid:uid; }
+function ctBaseOf(ct){ return ct&&ct._base!=null?((state.customTodos||[]).find(c=>c.uid===ct._base)||ct):ct; }
+function ctPerDay(ct){ const n=ct&&ct.mode!=='timer'?Math.floor(+ct.perDay||1):1; return n>=2?Math.min(n,20):1; }
+function ctChecksOf(rec){ return (rec&&Array.isArray(rec.checks))?rec.checks:[]; }
+// 回数の表示（チェックが2回以上のときだけ）："（2/3回）"
+function ctCountText(ct,vd){ const n=ctPerDay(ct); if(n<2) return ""; const rec=(state.todos[vd]||{})[ct.uid]||{}; const k=rec.checked?Math.max(n,ctChecksOf(rec).length):ctChecksOf(rec).length; return `（${Math.min(k,n)}/${n}回）`; }
 function saveCustomTodos(){ safeSet(STORAGE_KEY+"_customtodos",JSON.stringify(state.customTodos)); }
 // 途中変更（reschedules）：指定日(from)以降は、そのセグメントの周期に切り替える。
 // fromを新しい起点として数え直すため、それ以前の記録・周期はそのまま保たれる。
@@ -15715,7 +15731,7 @@ function bulkShiftItems(vd){
     out.push({key:`ev:${e.uid}`,kind:'ev',ref:e,label:`📅 ${e.title||"予定"}`,s:s0,e:e0}); });
   (state.repeatEvents||[]).filter(e=>repeatMatches(e,vd)&&!beforeRecordStart(vd)).forEach(e=>{ if(e.allDay||e.startH==null) return; const s0=e.startH*60+(e.startM||0); let e0=(e.endH!=null?e.endH*60+(e.endM||0):s0+60)+(e.endNextDay?1440:0); if(e0<=s0) e0=s0+1;
     out.push({key:`rp:${e.uid}`,kind:'rp',ref:e,label:`🔁 ${e.title||"予定"}`,s:s0,e:e0}); });
-  (state.customTodos||[]).forEach(ct=>{ if(!customTodoDue(ct,vd)) return; const rec=(state.todos[vd]||{})[ct.uid]||{}; if(rec.excluded) return; const tt=customTodoTimeFor(ct,vd); if(!tt) return; const sp=customTodoSpan(tt);
+  ctAll().forEach(ct=>{ if(!customTodoDue(ct,vd)) return; const rec=(state.todos[vd]||{})[ct.uid]||{}; if(rec.excluded) return; const tt=customTodoTimeFor(ct,vd); if(!tt) return; const sp=customTodoSpan(tt);
     out.push({key:`ct:${ct.uid}`,kind:'ct',ref:ct,tt,label:`☑️ ${rec.labelOverride||ct.label||"定期ルーティン"}`,s:sp.s,e:tt.eh!=null?sp.e:null}); });
   (state.planPatterns||[]).forEach(p=>{ if(p.enabled===false) return; const t=patternTimesFor(p,vd); if(!t) return; const s0=(t.nextDay?1440:0)+t.sH*60+(t.sM||0); let e0=(t.nextDay?1440:0)+t.eH*60+(t.eM||0); if(e0<=s0) e0+=1440;
     out.push({key:`pt:${p.uid}`,kind:'pt',ref:p,t,label:`🗓 ${((getDaily(vd).patternOv||{})[p.uid]||{}).labelOverride||effectivePattern(p,vd).title||"パターン"}`,s:s0,e:e0}); });
@@ -15854,7 +15870,7 @@ function renderCtWhyModal(){
   m.appendChild(btn({className:"btn-ghost",style:{width:"100%"},onClick:()=>{ state.modal=null; render(); }},"閉じる"));
   bg.appendChild(m); return bg;
 }
-function dueCustomTodos(ds){ return (state.customTodos||[]).filter(ct=>customTodoDue(ct,ds)).map(ct=>customTodoCfgFor(ct,ds)); }
+function dueCustomTodos(ds){ return ctAll().filter(ct=>customTodoDue(ct,ds)).map(ct=>customTodoCfgFor(ct,ds)); }
 // 特定日の定期ルーティンを別の日(toDs)へ移動する。元の日は除外し、移動先に臨時オカレンス(moved)を作る。
 // 内容の上書き（時刻・名前・メモ）は引き継ぐ。完了状態は引き継がない（未実施で移動）。
 // 🔄 この日から数え直す（v15.124）：fromDs の回を toDs に動かし、toDs を新しい起点にする（あとの回も同じ間隔でずれる）。
@@ -15882,7 +15898,7 @@ function ctRecountPreview(ct,fromDs,toDs,k){
   return out;
 }
 function recountCustomTodoFrom(uid, fromDs, toDs){
-  const src=(state.customTodos||[]).find(c=>c.uid===uid); if(!src||!toDs||toDs===fromDs) return false;
+  uid=ctBaseUid(uid); const src=(state.customTodos||[]).find(c=>c.uid===uid); if(!src||!toDs||toDs===fromDs) return false;
   const isShift=ctIsShiftSched(src); toDs=ctRecountFrom(src,fromDs,toDs);
   const eff=customTodoCfgFor(src,fromDs);
   if(toDs>fromDs){ let d=fromDs;
@@ -16028,6 +16044,9 @@ function unanchorCustomTodo(ct, vd){
 function completeCustomTodo(ct, vd, extra){
   const cur=(state.todos[vd]||{})[ct.uid]||{};
   const now=new Date().toISOString();
+  { const n=ctPerDay(ct); if(n>=2&&!(extra&&extra.startTime)){ const ch=[...ctChecksOf(cur),(extra&&extra.time)||now];   // 回数（v15.177）：N回で済み
+      if(ch.length<n){ setTodo(vd,ct.uid,{...cur,checks:ch,checked:false,time:null}); return; }
+      setTodo(vd,ct.uid,{...cur,...(extra||{}),checks:ch,checked:true,time:ch[ch.length-1]}); reanchorCustomTodo(ct,vd); return; } }
   setTodo(vd,ct.uid,{...cur,...(extra||{}),checked:true,time:(extra&&extra.time)||now});
   reanchorCustomTodo(ct,vd);
 }
@@ -16043,6 +16062,7 @@ function uncheckCustomTodo(ct, vd){
   delete cur.skipped;
   if(ct.mode==='timer'){ ["startTime","endTime","segs","durMs","paused"].forEach(k=>delete cur[k]); }
   unanchorCustomTodo(ct,vd);
+  if(ctPerDay(ct)>=2&&ctChecksOf(cur).length){ const ch=ctChecksOf(cur).slice(0,-1); cur.checks=ch.length?ch:undefined; }   // 回数：1回ぶん戻す（v15.177）
   setTodo(vd,ct.uid,{...cur,checked:false,time:null});
   if(back) showToast(`↩️ 未実施だった${back}回分も戻しました`);
 }
@@ -16059,6 +16079,7 @@ function customTodoTimeForBase(ct, ds){
   // その日だけの時刻上書き（最優先）
   const _r=(state.todos[ds]||{})[ct.uid];
   if(_r&&_r.timeOverride&&_r.timeOverride.timeH!=null){ const o=_r.timeOverride; return {h:o.timeH,m:o.timeM||0,eh:o.endH,em:o.endM,en:!!o.endNextDay,sn:!!o.startNextDay}; }
+  if(ct._slotTime){ const o=ct._slotTime; return {h:o.timeH,m:o.timeM||0,eh:o.endH,em:o.endM,en:!!o.endNextDay,sn:false}; }   // 2回目からの回（v15.177）
   ct=customTodoCfgFor(ct,ds); // 「この日以降」で変えた周期・時刻を反映（過去はそのまま）
   // 直ごとモード：当日のシフトの時刻（その直の中で曜日別の上書きがあれば優先）
   if(ct.shiftSchedule){
@@ -16529,7 +16550,7 @@ function renderOccasional(vd){
   const merge=(date,id,patch)=>{ const cur=(state.todos[date]||{})[id]||{}; setTodo(date,id,{...cur,...patch}); };
   // 並び：当日該当→繰り越し（未実施）→その他
   const rank=ct=>{if(ctPausedNow(ct))return 4;const o=customTodoOccurrence(ct,vd);if(o&&!o.excluded&&!o.overdue)return 0;if(o&&o.overdue)return 1;if(o&&o.excluded)return 2;return 3;};
-  [...list].sort((a,b)=>{const ra=rank(a),rb=rank(b);if(ra!==rb)return ra-rb;return nextCustomTodoDate(a)<nextCustomTodoDate(b)?-1:1;}).forEach(ct=>{
+  [...(sel?list:ctAll())].sort((a,b)=>{const ra=rank(a),rb=rank(b);if(ra!==rb)return ra-rb;return nextCustomTodoDate(a)<nextCustomTodoDate(b)?-1:1;}).forEach(ct=>{
     const occ=customTodoOccurrence(ct,vd);
     const active = occ && !occ.excluded;         // チェック可能（当日 or 繰り越し）
     const done = occ && occ.checked;
@@ -16580,7 +16601,10 @@ function renderOccasional(vd){
       row.appendChild(div({style:{width:"22px",textAlign:"center",fontSize:"12px",color:"#475569",flexShrink:0}},paused?"⏸":excludedToday?"⊘":"🔁"));
     }
     const lab=div({style:{flex:1,minWidth:0}});
-    lab.appendChild(div({style:{fontSize:"13px",color:done?"#475569":"#e2e8f0",textDecoration:done?"line-through":"none"}},ct.label||"(無題)"));
+    lab.appendChild(div({style:{fontSize:"13px",color:done?"#475569":"#e2e8f0",textDecoration:done?"line-through":"none"}},`${ct.label||"(無題)"}${ctCountText(ct,vd)}`));
+    // 回数（v15.177）：途中まで数えたら「↩️ 1回戻す」
+    if(active&&!done&&ctPerDay(ct)>=2&&ctChecksOf((state.todos[vd]||{})[ct.uid]).length){ const ub=btn({style:{fontSize:"10px",padding:"1px 7px",margin:"2px 0",borderRadius:"6px",border:"1px solid #334155",background:"transparent",color:"#94a3b8",cursor:"pointer",fontFamily:"inherit"}},"↩️ 1回戻す");
+      ub.setAttribute('data-ctcountback',String(ct.uid)); ub.addEventListener('click',(()=>{const c2={...ct};return e=>{ e.stopPropagation(); uncheckCustomTodo(c2,vd); };})()); lab.appendChild(ub); }
     const _tt=customTodoTimeFor(ct,vd), _hasWd=ct.weekdayTimes&&Object.keys(ct.weekdayTimes).length;
     const _timeStr=_tt?` ・ ${_tt.h}:${String(_tt.m||0).padStart(2,'0')}${_hasWd?"(曜日別)":""}`:(_hasWd?" ・ 曜日別":"");
     let statusStr; const _snToday=occ&&occ.snToday;
@@ -21896,6 +21920,7 @@ function renderEditSessionModal(vd){
 }
 
 function renderCustomTodoModal(){
+  if(state.customTodoModal&&state.customTodoModal._base!=null){ const b=ctBaseOf(state.customTodoModal); state.customTodoModal=b&&b._base==null?{...b}:null; }   // 2回目からの回で開いたら元を（v15.177）
   const m0=state.customTodoModal; if(!m0)return div({});
   // 「翌日」トグル（0時またぎを許可）。labelは「開始」「終了」
   const ndToggle=(label,isOn,onToggle)=>{const b=btn({style:{fontSize:"10px",padding:"7px 8px",borderRadius:"6px",cursor:"pointer",fontWeight:700,flexShrink:0,whiteSpace:"nowrap",border:`1px solid ${isOn?"#38bdf8":"#334155"}`,background:isOn?"#0ea5e922":"transparent",color:isOn?"#38bdf8":"#475569"},title:`${label}時刻を翌日にする`},`${label} ${isOn?"🌙翌日":"当日"}`);b.addEventListener('click',onToggle);return b;};
@@ -21927,6 +21952,34 @@ function renderCustomTodoModal(){
       b.setAttribute('data-ctshowends',v?'1':'0'); b.addEventListener('click',()=>{ m0.showEnds=v; render(); }); return b; };
     row.appendChild(mk(false,"▮ いつもの帯")); row.appendChild(mk(true,"⏳ 開始と終了だけ")); m.appendChild(row);
     m.appendChild(div({style:{fontSize:"10px",color:"#475569",marginBottom:"12px",lineHeight:1.5}},on?"予定表に帯を出さず、開始と終了の印だけ出します（炊飯・洗濯など、始めたら待つだけのもの向け。かかった時間は記録に残ります）。":"開始から終了までを帯で出します。")); }
+  // 🔁 1日に何度も（v15.177）：時間計測は2回目からの時刻、チェックは1日の回数
+  if(m0.mode==='timer'){
+    if(!Array.isArray(m0.extraTimes)) m0.extraTimes=[];
+    m.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"6px"}},"1日に何度も（2回目からの開始時刻）"));
+    if(m0.timeH==null) m.appendChild(div({style:{fontSize:"10px",color:"#475569",marginBottom:"12px",lineHeight:1.5}},"上で時刻を決めると、2回目からの時刻を足せます。"));
+    else { const box=div({style:{marginBottom:"12px"}});
+      m0.extraTimes.forEach((x,i)=>{ const r=div({style:{display:"flex",alignItems:"center",gap:"6px",marginBottom:"5px"}});
+        r.appendChild(span({style:{fontSize:"11px",color:"#94a3b8",width:"44px"}},`${i+2}回目`));
+        const ti=document.createElement('input'); ti.type='time'; ti.value=`${String(x.timeH).padStart(2,"0")}:${String(x.timeM||0).padStart(2,"0")}`; ti.setAttribute('data-ctextratime',String(i));
+        ti.style.cssText="flex:1;padding:6px 8px;background:#0f172a;border:1px solid #334155;border-radius:7px;color:#e2e8f0;font-size:13px;color-scheme:dark;font-family:inherit";
+        ti.addEventListener('change',e=>{ const [h,mi]=(e.target.value||"0:0").split(":").map(Number); m0.extraTimes[i]={timeH:h,timeM:mi}; render(); }); r.appendChild(ti);
+        const del=btn({style:{padding:"4px 10px",borderRadius:"6px",border:"1px solid #7f1d1d",background:"transparent",color:"#f87171",fontSize:"12px",cursor:"pointer",fontFamily:"inherit"}},"×");
+        del.setAttribute('data-ctextradel',String(i)); del.addEventListener('click',()=>{ m0.extraTimes.splice(i,1); render(); }); r.appendChild(del); box.appendChild(r); });
+      const add=btn({style:{width:"100%",padding:"7px",borderRadius:"8px",border:"1px dashed #334155",background:"transparent",color:"#38bdf8",fontSize:"12px",cursor:"pointer",fontFamily:"inherit"}},"＋ 時刻を足す");
+      add.setAttribute('data-ctextraadd','1');
+      add.addEventListener('click',()=>{ const last=m0.extraTimes.length?m0.extraTimes[m0.extraTimes.length-1]:{timeH:m0.timeH,timeM:m0.timeM||0}; const t=(last.timeH*60+(last.timeM||0)+180)%1440; m0.extraTimes.push({timeH:Math.floor(t/60),timeM:t%60}); render(); });
+      box.appendChild(add);
+      box.appendChild(div({style:{fontSize:"10px",color:"#475569",marginTop:"4px",lineHeight:1.5}},"2回目からは毎回この時刻で、長さは1回目と同じです。回ごとに ▶ 開始・記録・お知らせが分かれます（間隔・表示するモードは共通）。"));
+      m.appendChild(box); }
+  } else {
+    const n=Math.max(1,Math.floor(+m0.perDay||1));
+    m.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"6px"}},"1日の回数"));
+    const row=div({style:{display:"flex",alignItems:"center",gap:"8px",marginBottom:"4px"}});
+    const sb=(lbl,d,attr)=>{ const b=btn({style:{width:"38px",height:"32px",border:"1px solid #334155",borderRadius:"8px",background:"#0f172a",color:"#38bdf8",fontSize:"14px",fontWeight:700,cursor:"pointer",fontFamily:"inherit"}},lbl); b.setAttribute('data-ctperday',attr); b.addEventListener('click',()=>{ m0.perDay=Math.max(1,Math.min(20,n+d)); render(); }); return b; };
+    row.appendChild(sb("−",-1,"minus")); row.appendChild(span({style:{fontSize:"15px",fontWeight:700,color:"#e2e8f0",minWidth:"52px",textAlign:"center"}},`${n}回`)); row.appendChild(sb("＋",1,"plus"));
+    m.appendChild(row);
+    m.appendChild(div({style:{fontSize:"10px",color:"#475569",marginBottom:"12px",lineHeight:1.5}},n>=2?`チェックするたびに1回ずつ数え、${n}回で完了です（「2/${n}回」のように出ます）。`:"2回以上にすると、チェックのたびに回数を数えます。"));
+  }
   // 表示するモード（v15.108）：選んだモードの画面に出す。選ばなければ既定モード（いつもの生活モード）
   { const cur=ctShowModes(m0); const dm=lifeModeDef(getDefaultMode());
     m.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"6px"}},"表示するモード"));
@@ -22178,6 +22231,8 @@ function renderCustomTodoModal(){
         const data={uid:m0.uid||Date.now(),label:m0.label.trim(),mode:m0.mode==='timer'?'timer':'check',itype:m0.itype||"week",n:Math.max(1,m0.n||1),startDate:m0.startDate||todayStr(),timeH:m0.timeH!=null?m0.timeH:null,timeM:m0.timeH!=null?(m0.timeM||0):0,endH:m0.timeH!=null&&m0.endH!=null?m0.endH:null,endM:m0.timeH!=null&&m0.endH!=null?(m0.endM||0):null,endNextDay:!!(m0.timeH!=null&&m0.endH!=null&&m0.endNextDay),startNextDay:!!(m0.timeH!=null&&m0.startNextDay),color:m0.color||"#38bdf8",weekdays:(m0.itype==="week"&&m0.weekdays)?[...m0.weekdays]:[],shifts:m0.shifts?[...m0.shifts]:[],weekdayTimes:(m0.weekdayTimes&&Object.keys(m0.weekdayTimes).length)?JSON.parse(JSON.stringify(m0.weekdayTimes)):undefined,byShiftSchedule:!!m0.byShiftSchedule,shiftSchedule:(m0.byShiftSchedule&&m0.shiftSchedule)?JSON.parse(JSON.stringify(m0.shiftSchedule)):undefined,reschedules:(Array.isArray(m0.reschedules)&&m0.reschedules.length)?JSON.parse(JSON.stringify(m0.reschedules)):undefined,fromDone:!!m0.fromDone,alexa:(m0.alexa&&m0.alexa.t)?{...m0.alexa}:undefined};
         { const _r=remindStored(evRemindOf(m0),ctRemindRelative(m0),ctRemindStart(m0)); if(_r) data.remind=_r; }   // ⏰ リマインドの印
         { const _ms=ctShowModes(m0); if(_ms.length) data.showModes=[..._ms]; }   // 🕒 表示するモード（v15.108）
+        if(data.mode==='timer'&&data.timeH!=null&&Array.isArray(m0.extraTimes)&&m0.extraTimes.length) data.extraTimes=m0.extraTimes.filter(x=>x&&x.timeH!=null).map(x=>({timeH:x.timeH,timeM:x.timeM||0}));   // 🔁 1日に何度も（v15.177）
+        if(data.mode!=='timer'&&Math.floor(+m0.perDay||1)>=2) data.perDay=Math.min(20,Math.floor(+m0.perDay));
         if(m0.showEnds) data.showEnds=true;   // ⏳ 開始と終了だけ表示（v15.123）
         if(m0.uid){
           const prev=(state.customTodos||[]).find(x=>x.uid===m0.uid);
