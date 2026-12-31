@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.179"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.180"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -16650,6 +16650,13 @@ function renderOccasional(vd){
         row.appendChild(tb);
       }
     }
+    // ＋ もう1回（v15.179）（名前の下に小さく）：時間計測の定期ルーティンで、その日の回があるとき、臨時でもう1回ぶん足す
+    if(occ&&isTimer&&ct._base==null&&occ.dueDate===vd){
+      const mb=btn({style:{background:"transparent",border:"1px solid #0ea5e966",borderRadius:"6px",color:"#38bdf8",cursor:"pointer",fontSize:"10px",padding:"1px 7px",margin:"2px 0",fontWeight:600,fontFamily:"inherit"},title:"この日にもう1回やる"},"＋ もう1回");
+      mb.setAttribute('data-ctadhoc',String(ct.uid));
+      mb.addEventListener('click',(()=>{const c2=ct,l=ct.label;return()=>{ if(ctAddAdhoc(c2,vd)) showToast(`🆕 ${l||"定期ルーティン"}をもう1回入れました`); else showToast("⚠ これ以上は足せません（1日20回まで）"); render(); };})());
+      lab.appendChild(mb);
+    }
     // 除外／戻す
     const _isExtra=!!((state.todos[vd]||{})[ct.uid]||{}).extra;
     if(!occ){
@@ -16664,13 +16671,6 @@ function renderOccasional(vd){
       xu.setAttribute('data-ctextraoff',String(ct.uid));
       xu.addEventListener('click',(()=>{const id=ct.uid;return()=>{ const cur={...((state.todos[vd]||{})[id]||{})}; delete cur.extra; setTodo(vd,id,cur); render(); };})());
       row.appendChild(xu);
-    }
-    // ＋ もう1回（v15.179）：時間計測の定期ルーティンで、その日の回があるとき、臨時でもう1回ぶん足す
-    if(occ&&isTimer&&ct._base==null&&occ.dueDate===vd){
-      const mb=btn({style:{background:"#0ea5e914",border:"1px solid #0ea5e9",borderRadius:"6px",color:"#38bdf8",cursor:"pointer",fontSize:"10px",padding:"3px 7px",flexShrink:0,fontWeight:600},title:"この日にもう1回やる"},"＋ もう1回");
-      mb.setAttribute('data-ctadhoc',String(ct.uid));
-      mb.addEventListener('click',(()=>{const c2=ct,l=ct.label;return()=>{ if(ctAddAdhoc(c2,vd)) showToast(`🆕 ${l||"定期ルーティン"}をもう1回入れました`); else showToast("⚠ これ以上は足せません（1日20回まで）"); render(); };})());
-      row.appendChild(mb);
     }
     if(active&&!done&&!_isExtra){
       const ex=btn({style:{background:"transparent",border:"1px solid #334155",borderRadius:"6px",color:"#64748b",cursor:"pointer",fontSize:"10px",padding:"3px 7px",flexShrink:0},title:"この回を除外"},"除外");
