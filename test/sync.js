@@ -340,6 +340,19 @@ const EXE = findChromium();
     // 読めない提案を消す → サーバの保留は空に
     r.propBad = await A.evaluate(async () => { window.confirm = () => true; await propDeleteBad(); return propItems().bad.length; });
     r.propLeft = (await (await fetch(PURL + '?a=plist', { headers: { 'X-Sync-Auth': PROP_TOKEN } })).json()).items.length;
+    // 💰 未来投資の記録（invest.add・v15.176）：同じ名前の項目があれば分類・金額はそれ。時刻なしは12:00。同じ時刻・同じ名前は足さない。先の日・金額の形違いは読めない側
+    {
+      const today = await A.evaluate(() => todayStr());
+      const I1 = await put(enc({ v: 1, reason: '昨夜は飲まなかった', ops: [{ type: 'invest.add', date: today, entry: { label: '飲酒を我慢', hour: 21, minute: 30, note: 'Muse から' } }, { type: 'invest.add', date: today, entry: { label: '水筒を持参', cat: '🛒 買い物', amount: 150 } }, { type: 'invest.add', date: today, entry: { label: '飲酒を我慢', hour: 21, minute: 30 } }] }));
+      const I2 = await put(enc({ v: 1, ops: [{ type: 'invest.add', date: '2099-01-01', entry: { label: 'x' } }] }));
+      const I3 = await put(enc({ v: 1, ops: [{ type: 'invest.add', date: today, entry: { label: 'x', amount: -5 } }] }));
+      r.inv = await A.evaluate(async ([I1, I2, I3, today]) => { await propRefresh(true); const it = propItems().good.find(x => x.id === I1); const txt = it ? it.v.ops.map(o => propOpText(o.op, o.dup)).join('\n') : '';
+        const bad = propItems().bad.filter(x => x.id === I2 || x.id === I3).length;
+        await propDecide(I1, true); const L = (getDaily(today).investments || []).filter(x => /Muse|水筒/.test((x.note || '') + x.label));
+        const a = L.find(x => x.label === '飲酒を我慢'), b = L.find(x => x.label === '水筒を持参');
+        return { txt, bad, n: L.length, a: a && `${a.cat}|${a.amount}|${new Date(a.t).getHours()}:${new Date(a.t).getMinutes()}|${a.note}`, b: b && `${b.cat}|${b.amount}|${new Date(b.t).getHours()}` }; }, [I1, I2, I3, today]);
+      await A.evaluate(async () => { window.confirm = () => true; await propDeleteBad(); });
+    }
     // ↩️ 取り下げ（propose.php v1.2・v15.165）：提案トークンで取り下げ → アプリは表示から外し、反映もしない。もう無いものは 404・GET は 405
     {
       const W1 = await put(enc({ v: 1, ops: [mkSched('取り下げる予定', 15)] })), W2 = await put(enc({ v: 1, ops: [mkSched('反映前に取り下げ', 16)] }));
@@ -408,7 +421,7 @@ const EXE = findChromium();
     && r.mirBox && /https:\/\/ で始めて/.test(r.mirHttp) && /控えに送りました（控えの版1）/.test(r.mirSave) && r.mirFirst && /送りました/.test(r.mirUp) && r.mirSame
     && /送りました/.test(r.mirDownUp) && r.mirPending === 'true|true|true' && r.mirRetry === '2|3|false|false' && r.mirArch && r.mirOff === false && r.mirOffNoSend
     && r.propAuth === '403,403,401' && r.propHt && r.propShow === '2|true|true' && r.propOk === 'true|true|true|true|true' && r.propB === 'true|true'
-    && r.propNg === 'false|true' && r.propDup === 'true|1' && r.propBad === 0 && r.propLeft === 0 && r.propOnce === false && r.propWd === '405,200,404,400|true|true' && r.propWdApp.gone1 && r.propWdApp.still2 && /1件 取り下げられました/.test(r.propWdApp.t) && r.propWdDecide === 'false|true|false'
+    && r.propNg === 'false|true' && r.propDup === 'true|1' && r.propBad === 0 && r.propLeft === 0 && r.propOnce === false && /💰 未来投資を記録：.*21:30「飲酒を我慢」（🍺 飲酒・¥500）/.test(r.inv.txt) && /12:00「水筒を持参」（🛒 買い物・¥150）/.test(r.inv.txt) && r.inv.bad === 2 && r.inv.n === 2 && r.inv.a === '🍺 飲酒|500|21:30|Muse から' && r.inv.b === '🛒 買い物|150|12' && r.propWd === '405,200,404,400|true|true' && r.propWdApp.gone1 && r.propWdApp.still2 && /1件 取り下げられました/.test(r.propWdApp.t) && r.propWdDecide === 'false|true|false'
     && /^true\|3\|true$/.test(r.shopShow) && r.shopOk === '牛乳' && r.shopBadClean === 0
     && /合言葉がサーバと合いません/.test(r.wrong) && errs.length === 0;
   console.log(ok ? '✓ 同期テスト PASS' : '✗ 同期テスト FAIL', errs); await b.close(); php.kill(); fs.rmSync(SRV, { recursive: true, force: true }); process.exit(ok ? 0 : 1);

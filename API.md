@@ -3,7 +3,7 @@
 > AIが参照しやすいよう、`api.php`（Geminiプロキシ）と、それを呼ぶクライアント関数の
 > **正確な契約**をまとめた常設リファレンス。実装は `health.html`（クライアント）と
 > サーバー上の `api.php` / `alexa.php` / `sync.php` / `propose.php`（どれもリポジトリ管理外。sync.php・propose.php はひな形 `server/*.php.example` だけを管理）。
-> 最終更新: アプリ v15.175 / api.php v4.1 / alexa.php v2.3 / sync.php v2.1 / propose.php v1.2。
+> 最終更新: アプリ v15.176 / api.php v4.1 / alexa.php v2.3 / sync.php v2.1 / propose.php v1.2。
 
 ---
 
@@ -406,14 +406,16 @@ Muse（読むだけの道具）が、本体のデータ（`sync.php` の `put`�
    {"type":"goal.add", "parentId":null, "node":{"text":"…", "periodType":"weekly", "periodKey":"weekly_2026-11-16", "note":""}},
    {"type":"schedule.add", "date":"2026-11-20", "entry":{"title":"…", "startH":10, "startM":0, "endH":11, "endM":0, "allDay":false, "note":"", "color":"#22c55e"}},
    {"type":"shopping.add", "text":"生姜", "cat":"food"},
-   {"type":"actual.add", "date":"2026-11-27", "entry":{"title":"友人と夕食", "startH":19, "startM":0, "endH":0, "endM":30, "endNextDay":true, "note":"", "color":"#ec4899"}}
+   {"type":"actual.add", "date":"2026-11-27", "entry":{"title":"友人と夕食", "startH":19, "startM":0, "endH":0, "endM":30, "endNextDay":true, "note":"", "color":"#ec4899"}},
+   {"type":"invest.add", "date":"2026-12-30", "entry":{"label":"飲酒を我慢", "cat":"🍺 飲酒", "amount":500, "hour":21, "minute":30, "note":""}}
  ]}
 ```
-- `ops` は1〜20個。**ただし `actual.add` だけの提案は3000個まで**（v15.111〜・Googleカレンダーの過去の予定などを実績として一括で取り込む用。ほかの種類が1つでも混ざれば20個まで。上限を超えた提案は「読めない提案」扱い）。31個以上の提案は、アプリでは件数・期間・日数・すでにある件数のまとめと先頭10件を出し（「全部見る」で全件）、1件ずつの色選びは出さない（提案の `color`、無ければ実績の既定色）。反映は日ごとにまとめて1回で保存する。**受け付けるのは `goal.add`・`schedule.add`・`shopping.add`（v15.79〜）・`actual.add`（v15.96〜）だけ**（それ以外がひとつでもあれば、その提案は「読めない提案」扱い）。
+- `ops` は1〜20個。**ただし `actual.add` だけの提案は3000個まで**（v15.111〜・Googleカレンダーの過去の予定などを実績として一括で取り込む用。ほかの種類が1つでも混ざれば20個まで。上限を超えた提案は「読めない提案」扱い）。31個以上の提案は、アプリでは件数・期間・日数・すでにある件数のまとめと先頭10件を出し（「全部見る」で全件）、1件ずつの色選びは出さない（提案の `color`、無ければ実績の既定色）。反映は日ごとにまとめて1回で保存する。**受け付けるのは `goal.add`・`schedule.add`・`actual.add`（v15.96〜）・`invest.add`（v15.176〜）だけ**（`shopping.add` は v15.142 で止めた）（それ以外がひとつでもあれば、その提案は「読めない提案」扱い）。
 - `goal.add`：目標ツリー（`state.goalTree`）への追加だけ（変更・削除は対象外）。`text` 1〜200文字、`periodType`＝yearly/quarterly/monthly/weekly/daily、`periodKey` はアプリの形（`pkParse` で読めて、weekly は月曜の日付・daily は正しい日付・monthly は1〜12月・quarterly は Q1〜Q4）、`note` 1000文字まで。`parentId` は null（いちばん上）か、ある目標の id（無ければ「読めない提案」）。`id`・`done:false`・`children:[]`・`collapsed:false` はアプリが付ける。同じ親に同じ文面・同じ期間の目標があれば足さない。
 - `schedule.add`：`date` は正しい日付。受け付ける項目は `title`（1〜100文字）・`startH`/`startM`/`endH`/`endM`（終日でなければ必須・0〜23/0〜59、endH は24まで）・`allDay`・`note`（1000文字まで）だけで、**ほかの項目は捨てる**。`uid`（`Date.now()+Math.random()`）はアプリが付ける。**色 `color`（v15.94〜・任意）**：アプリの色の一覧 `EV_COLORS`（`#ef4444` `#f97316` `#eab308` `#84cc16` `#22c55e` `#14b8a6` `#22d3ee` `#0ea5e9` `#2563eb` `#4f46e5` `#8b5cf6` `#c026d3` `#ec4899` `#f43f5e` `#000000` `#9ca3af` `#ffffff`。大文字小文字は問わない）にある色だけ受け付け、それ以外・省略は既定色（`EV_DEFAULT`）。承認する前に本人が提案カードで予定ごとに色を選び直せる（選んだ色が優先）。同じ日・同じ開始時刻・同じ名前の予定があれば足さない。
 - `shopping.add`（v15.79〜v15.141）：**v15.142 から受け付けない**（買物リストは別のアプリに移した）。届いた提案は「読めない提案」側に回り（理由「買物リストは別のアプリに移したので受け付けません」）、⚙設定の同期カードの［消す］で片付ける。ほかの操作と混ざった提案も、その提案ごと読めない側になる。
 - `actual.add`（v15.96〜）：**実際にやったこと（実績）**の追加だけ（その日の `dailies[].actuals` に足す。変更・削除は対象外）。`date` は正しい日付で**今日まで**（これから先の日は「読めない提案」）。受け付ける項目は `title`（1〜100文字）・`startH`/`startM`/`endH`/`endM`（必須・0〜23/0〜59、endH は24まで）・`startNextDay`/`endNextDay`（true なら、その時刻は `date` の翌日）・`unplanned`（true＝予定外の出来事。表示に⚡）・`note`（1000文字まで）・`color`（`schedule.add` と同じ17色だけ。それ以外・省略は実績の既定色 `#f472b6`）だけで、ほかの項目は捨てる。`uid` はアプリが付ける。同じ日・同じ名前・同じ開始時刻（翌日かどうかも）の実績があれば足さない。本人は反映前に色を選び直せる。
+- `invest.add`（v15.176〜）：**💰 未来投資の記録**の追加だけ（その日の `dailies[].investments` に `{t, label, cat, amount, note?}` を足す。項目（ボタン）の追加・記録の変更・削除は対象外）。`date` は正しい日付で**今日まで**。受け付ける項目は `label`（1〜100文字・必須）・`cat`（30文字まで・任意）・`amount`（0〜1000000 の整数・円・任意）・`hour`/`minute`（任意・0〜23/0〜59。省略すると 12:00）・`note`（1000文字まで）だけ。**達成→未来投資の項目に同じ名前があれば、省いた `cat`・`amount` はその項目の値**（無ければ分類なし・¥0）。同じ日・同じ名前・同じ時刻（時:分）の記録があれば足さない。ほかの操作と同じく1つの提案に20個まで。
 
 ### 12-4. アプリ側（health.html）
 - **取り込み**（`propRefresh`）：同期の見回り（起動して4秒後・画面に戻ったとき・開いている間3分ごと）のついでに、**加えて開いている間は1分おきに提案だけ**（v15.166〜・`propPeriodicCheck`。記録の画面を開いていても入力中でも取りに行く。中身が変わったときだけ描き直す） `plist` → まだ持っていない提案を `pget` → `syncDecode` で復号して端末に控える（`localStorage["health_v2_propcache"]`。同期の対象にしない）。サーバに無くなった提案（期限切れ・別の端末で決めた）は控えからも外す。☁️同期が ON のときだけ（⚙設定の「📨 提案を確かめる」はいつでも）。

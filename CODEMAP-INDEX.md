@@ -1,6 +1,6 @@
 # CODEMAP-INDEX — health.html の関数・区切りの一覧（自動生成）
 
-> **手で直さない。** `node tools/codemap-index.js` で作り直す（v15.175 時点・トップレベルの関数 1331 個）。
+> **手で直さない。** `node tools/codemap-index.js` で作り直す（v15.176 時点・トップレベルの関数 1331 個）。
 > 仕組みの説明は [CODEMAP.md](./CODEMAP.md)。行番号は作った時点のもの。ずれていたら関数名で検索する。
 > 説明は、その関数のすぐ上の1行コメント（無ければ空）。
 
@@ -1700,54 +1700,54 @@
 - 20960: `_propStr`
 - 20961: `_propInt`
 - 20963: `propCheckOp` — 1つの op を確かめて、受け付ける項目だけにした形を返す（だめなら {err}）。dup＝もうあるので反映しない
-- 21009: `propShopDup` — 買物リストに同じ文面の、まだ買っていない項目があるか
-- 21011: `propValidate` — 提案全体を確かめる → {ok, ops:[{op,dup}], reason, err}
-- 21024: `propRefresh` — サーバの保留中の一覧を見て、新しい提案を取ってくる（同期のついで）
-- 21053: `propItems` — 表示用：今のデータで確かめ直した提案の一覧（反映待ち）と、読めない・形が違うもの
-- 21059: `propPickedColor` — 🎨 提案の予定に自分で選んだ色（提案ID→操作の番号→色。端末の中だけ・決めたら消す）（v15.94）
-- 21060: `propDecide`
-- 21107: `propDeleteBad`
-- 21114: `propOpText` — 提案の1つの操作を読みやすく
-- 21124: `proposalsCard` — ホームの「📨 Claude からの提案」カード（反映待ちがあるときだけ）
-- 21165: `renderSyncPanel` — ⚙設定のカード
-- 21285: `importData`
-- 21308: `backupSummary`
-- 21321: `applyBackupPayload` — バックアップの中身を今のデータに反映する（手動の読込と ☁️ConoHa から読み込むで共通。今のデータは上書き）
+- 21026: `propShopDup` — 買物リストに同じ文面の、まだ買っていない項目があるか
+- 21028: `propValidate` — 提案全体を確かめる → {ok, ops:[{op,dup}], reason, err}
+- 21041: `propRefresh` — サーバの保留中の一覧を見て、新しい提案を取ってくる（同期のついで）
+- 21070: `propItems` — 表示用：今のデータで確かめ直した提案の一覧（反映待ち）と、読めない・形が違うもの
+- 21076: `propPickedColor` — 🎨 提案の予定に自分で選んだ色（提案ID→操作の番号→色。端末の中だけ・決めたら消す）（v15.94）
+- 21077: `propDecide`
+- 21128: `propDeleteBad`
+- 21135: `propOpText` — 提案の1つの操作を読みやすく
+- 21147: `proposalsCard` — ホームの「📨 Claude からの提案」カード（反映待ちがあるときだけ）
+- 21188: `renderSyncPanel` — ⚙設定のカード
+- 21308: `importData`
+- 21331: `backupSummary`
+- 21344: `applyBackupPayload` — バックアップの中身を今のデータに反映する（手動の読込と ☁️ConoHa から読み込むで共通。今のデータは上書き）
 
-### バックアップの閲覧（読み取り専用・現在のデータは上書きしない）（21404行〜）
+### バックアップの閲覧（読み取り専用・現在のデータは上書きしない）（21427行〜）
 
-- 21406: `viewBackupFile`
-- 21416: `viewBackupPayload` — バックアップの中身を「見るだけ」で開く（今のデータは保存も上書きもしない）。ファイルからと ☁️ConoHa から（過去の版・年ごとの記録）で共通
-- 21471: `exitBackupView`
-- 21480: `renderAddNapModal`
-- 21529: `renderAddAwakeModal`
-- 21571: `recentMedNames` — 過去に記録した薬名（よく使う候補）
-- 21578: `renderAddMedModal`
-- 21628: `renderTemptationModal` — 🚪 外に飲みに行きたくなったら押す「踏みとどまりボタン」
-- 21762: `renderAddEjacModal`
-- 21824: `renderEditSessionModal`
-- 21875: `renderCustomTodoModal`
-- 22183: `renderEditCheckTimeModal`
+- 21429: `viewBackupFile`
+- 21439: `viewBackupPayload` — バックアップの中身を「見るだけ」で開く（今のデータは保存も上書きもしない）。ファイルからと ☁️ConoHa から（過去の版・年ごとの記録）で共通
+- 21494: `exitBackupView`
+- 21503: `renderAddNapModal`
+- 21552: `renderAddAwakeModal`
+- 21594: `recentMedNames` — 過去に記録した薬名（よく使う候補）
+- 21601: `renderAddMedModal`
+- 21651: `renderTemptationModal` — 🚪 外に飲みに行きたくなったら押す「踏みとどまりボタン」
+- 21785: `renderAddEjacModal`
+- 21847: `renderEditSessionModal`
+- 21898: `renderCustomTodoModal`
+- 22206: `renderEditCheckTimeModal`
 
-### 🕒 モードの時間を直すモーダル（22216行〜）
+### 🕒 モードの時間を直すモーダル（22239行〜）
 
-### 🕒 モードの時間を挿入するモーダル（22219行〜）
+### 🕒 モードの時間を挿入するモーダル（22242行〜）
 
-- 22221: `openModeInsert` — 記録し忘れた時間を後から埋めたり、長いモードの途中に別のモードを差し込む。
-- 22234: `renderModeCheckModal` — 🩺 モードの記録の点検：見つかった問題をひとつずつ、どう直すか選ぶ
-- 22305: `renderModeInsertModal`
-- 22393: `openModeTimeEdit`
-- 22402: `renderModeTimeModal`
-- 22532: `renderEditTimerModal`
+- 22244: `openModeInsert` — 記録し忘れた時間を後から埋めたり、長いモードの途中に別のモードを差し込む。
+- 22257: `renderModeCheckModal` — 🩺 モードの記録の点検：見つかった問題をひとつずつ、どう直すか選ぶ
+- 22328: `renderModeInsertModal`
+- 22416: `openModeTimeEdit`
+- 22425: `renderModeTimeModal`
+- 22555: `renderEditTimerModal`
 
-## 起動（22583行〜）
+## 起動（22606行〜）
 
-### 入力画面（モーダル）の外側を押したとき（v15.129）（22616行〜）
+### 入力画面（モーダル）の外側を押したとき（v15.129）（22639行〜）
 
-- 22621: `isTypingEl`
+- 22644: `isTypingEl`
 
-### 入力中は、同期などの裏の描き直しを待つ（v15.129）（22628行〜）
+### 入力中は、同期などの裏の描き直しを待つ（v15.129）（22651行〜）
 
-- 22631: `isEditingNow`
-- 22632: `bgRender`
-- 22690: `updateNowLine` — 現在時刻ラインだけを再描画なしで自動更新（30秒ごと）
+- 22654: `isEditingNow`
+- 22655: `bgRender`
+- 22713: `updateNowLine` — 現在時刻ラインだけを再描画なしで自動更新（30秒ごと）

@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.175"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.176"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -21001,6 +21001,23 @@ function propCheckOp(op){
     const dup=(getDaily(d).actuals||[]).some(x=>(x.title||"").trim()===entry.title&&(x.startH||0)===entry.startH&&(x.startM||0)===entry.startM&&!!x.startNextDay===entry.startNextDay);
     return {op:{type:"actual.add",date:d,entry},dup};
   }
+  if(op.type==="invest.add"){
+    // 💰 未来投資の記録の追加（v15.176）：その日の daily.investments に足す。今日より先の日は受け付けない
+    const d=op.date, e=op.entry||{};
+    if(typeof d!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(d)||fmtDS(parseDS(d))!==d) return {err:"未来投資の日付が違います"};
+    if(d>todayStr()) return {err:"これから先の日の未来投資は入れられません"};
+    if(!_propStr(e.label,100)) return {err:"未来投資の名前がありません"};
+    if(e.cat!=null&&(typeof e.cat!=="string"||e.cat.length>30)) return {err:"未来投資の分類が違います"};
+    if(e.amount!=null&&!_propInt(e.amount,0,1000000)) return {err:"未来投資の金額が違います（0〜1000000の整数）"};
+    if(e.note!=null&&(typeof e.note!=="string"||e.note.length>1000)) return {err:"未来投資のメモが長すぎます"};
+    if((e.hour!=null||e.minute!=null)&&!(_propInt(e.hour,0,23)&&_propInt(e.minute==null?0:e.minute,0,59))) return {err:"未来投資の時刻が違います"};
+    const label=e.label.trim(), act=getInvestActions().find(a=>(a.label||"").trim()===label);   // 同じ名前の項目があれば、分類・金額はそれを使う
+    const h=e.hour!=null?e.hour:12, mi=e.hour!=null?(e.minute||0):0;
+    const dt=parseDS(d); dt.setHours(h,mi,0,0);
+    const entry={label,cat:(typeof e.cat==="string"&&e.cat.trim())||(act&&act.cat)||"",amount:e.amount!=null?e.amount:((act&&act.amount)||0),t:dt.toISOString(),h,mi,note:(e.note||"").trim()};
+    const dup=(getDaily(d).investments||[]).some(x=>(x.label||"").trim()===label&&x.t&&(()=>{ const t=new Date(x.t); return t.getHours()===h&&t.getMinutes()===mi; })());
+    return {op:{type:"invest.add",date:d,entry},dup};
+  }
   if(op.type==="shopping.add") return {err:"買物リストは別のアプリに移したので受け付けません（shopping.add・v15.142）"};
 
   return {err:`受け付けない操作です（${String(op.type||"?").slice(0,30)}）`};
@@ -21073,7 +21090,7 @@ async function propDecide(id,approve){
           showToast(wd?"↩️ この提案は取り下げられました（反映していません）":"⚠ この提案はもうありません（別の端末で決めたか、期限切れ）","#94a3b8"); return; } } }catch(_){}
       const it=getPropCache().items.find(x=>x.id===id); const v=it&&!it.bad?propValidate(it.p):null;
       if(!v||!v.ok){ showToast(`⚠ この提案は反映できません（${(v&&v.err)||"見つかりません"}）`,"#f97316"); return; }
-      let g=0, sc=0, sh=0, ac=0, skip=0;
+      let g=0, sc=0, sh=0, ac=0, iv=0, skip=0; const invBuf={};   // 💰 未来投資も日ごとにためて書く（v15.176）
       const actBuf={};   // 実績は日ごとにためて最後に1回で書く（数千件でも保存は1回）（v15.111）
       v.ops.forEach(({op,dup},_opi)=>{ if(dup){ skip++; return; }
         if(op.type==="goal.add"){ const node={id:gtNewId(),text:op.node.text,done:false,collapsed:false,children:[],periodType:op.node.periodType,periodKey:op.node.periodKey,...(op.node.note?{note:op.node.note}:{})};
@@ -21087,6 +21104,9 @@ async function propDecide(id,approve){
           let uid=Date.now(); while(L.some(x=>x.uid===uid)) uid++;
           L.push({uid,title:e.title,note:e.note||"",startH:e.startH,startM:e.startM,endH:e.endH,endM:e.endM,startNextDay:e.startNextDay,endNextDay:e.endNextDay,color:propPickedColor(id,_opi)||e.color||ACT_DEFAULT_COLOR,unplanned:e.unplanned});
           ac++; }
+        else if(op.type==="invest.add"){ const e=op.entry, L=invBuf[op.date]||(invBuf[op.date]=[...(getDaily(op.date).investments||[])]);
+          if(L.some(x=>(x.label||"").trim()===e.label&&x.t&&(()=>{ const t=new Date(x.t); return t.getHours()===e.h&&t.getMinutes()===e.mi; })())){ skip++; return; }
+          L.push({t:e.t,label:e.label,cat:e.cat,amount:e.amount,...(e.note?{note:e.note}:{})}); iv++; }
         else if(op.type==="shopping.add"){ if(propShopDup(op.text)){ skip++; return; }   // 同じ提案の中で同じ物が2回あっても1つだけ
           if(!state.tasks||typeof state.tasks!=="object") state.tasks={todo:[],shopping:[]};
           const list=state.tasks.shopping||[]; let uid=Date.now(); while(list.some(x=>x.uid===uid)) uid++;
@@ -21094,9 +21114,10 @@ async function propDecide(id,approve){
           sh++; } });
       { const ds=Object.keys(actBuf); if(ds.length){ const set=new Set(ds); state.dailies=[...state.dailies.filter(d=>!set.has(d.dateStr)),...ds.map(d=>({...getDaily(d),actuals:actBuf[d],dateStr:d}))];
           recordSave("📨 提案の実績",`${ac}件・${ds.length}日`,"propact:"+id); saveStorage(); } }
+      Object.keys(invBuf).forEach(d=>setDaily(d,{investments:invBuf[d]}));
       if(g) saveGoalTree(); if(sc){ saveSchedule(); try{ alexaSyncPlan(true); }catch(_){} } if(sh) saveTasks();
       markPropDone(id);
-      showToast(`📨 提案を反映しました（${[g?`目標${g}件`:"",sc?`予定${sc}件`:"",ac?`実績${ac}件`:"",sh?`買物${sh}件`:"",skip?`すでにある${skip}件は足さず`:""].filter(Boolean).join("・")||"変更なし"}）`,"#22c55e");
+      showToast(`📨 提案を反映しました（${[g?`目標${g}件`:"",sc?`予定${sc}件`:"",ac?`実績${ac}件`:"",iv?`未来投資${iv}件`:"",sh?`買物${sh}件`:"",skip?`すでにある${skip}件は足さず`:""].filter(Boolean).join("・")||"変更なし"}）`,"#22c55e");
     } else { markPropDone(id); showToast("📨 提案を却下しました","#94a3b8"); }
     propSave("_propcache",{items:getPropCache().items.filter(x=>x.id!==id)});
     if(state.propColor) delete state.propColor[id];
@@ -21116,6 +21137,8 @@ function propOpText(op,dup){
     return `🎯 目標を追加：「${n.text}」（${GT_PERIOD_LABELS[n.periodType]||n.periodType}・${pkLabel(n.periodKey)}${par?`・「${par.node.text}」の下`:"・いちばん上"}）${n.note?` 📝${n.note}`:""}${dup?"　※同じ目標がすでにあるので足しません":""}`; }
   if(op.type==="actual.add"){ const e=op.entry, d=parseDS(op.date), wd=WEEKDAYS_JP[d.getDay()];
     return `✅ 実際にやったことを記録：${d.getMonth()+1}/${d.getDate()}(${wd}) ${e.startNextDay?"翌":""}${hhmm(e.startH,e.startM)}〜${e.endNextDay?"翌":""}${hhmm(e.endH,e.endM)}「${e.unplanned?"⚡ ":""}${e.title}」${e.note?` 📝${e.note}`:""}${dup?"　※同じ実績がすでにあるので足しません":""}`; }
+  if(op.type==="invest.add"){ const e=op.entry, d=parseDS(op.date), wd=WEEKDAYS_JP[d.getDay()];
+    return `💰 未来投資を記録：${d.getMonth()+1}/${d.getDate()}(${wd}) ${hhmm(e.h,e.mi)}「${e.label}」（${e.cat||"分類なし"}・¥${(e.amount||0).toLocaleString()}）${e.note?` 📝${e.note}`:""}${dup?"　※同じ時刻に同じ記録がすでにあるので足しません":""}`; }
   if(op.type==="shopping.add") return `🛒 買物リストに追加：「${op.text}」（${shopCatLabel(op.cat)}）${dup?"　※まだ買っていない同じ物がすでにあるので足しません":""}`;
   const e=op.entry, d=parseDS(op.date), wd=WEEKDAYS_JP[d.getDay()];
   return `📅 予定を追加：${d.getMonth()+1}/${d.getDate()}(${wd}) ${e.allDay?"終日":`${hhmm(e.startH,e.startM)}〜${hhmm(e.endH,e.endM)}`}「${e.title}」${e.note?` 📝${e.note}`:""}${dup?"　※同じ予定がすでにあるので足しません":""}`;
