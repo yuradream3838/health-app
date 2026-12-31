@@ -1,6 +1,6 @@
 # CODEMAP-INDEX — health.html の関数・区切りの一覧（自動生成）
 
-> **手で直さない。** `node tools/codemap-index.js` で作り直す（v15.177 時点・トップレベルの関数 1338 個）。
+> **手で直さない。** `node tools/codemap-index.js` で作り直す（v15.178 時点・トップレベルの関数 1338 個）。
 > 仕組みの説明は [CODEMAP.md](./CODEMAP.md)。行番号は作った時点のもの。ずれていたら関数名で検索する。
 > 説明は、その関数のすぐ上の1行コメント（無ければ空）。
 
@@ -1734,27 +1734,27 @@
 - 21809: `renderAddEjacModal`
 - 21871: `renderEditSessionModal`
 - 21922: `renderCustomTodoModal`
-- 22261: `renderEditCheckTimeModal`
+- 22260: `renderEditCheckTimeModal`
 
-### 🕒 モードの時間を直すモーダル（22294行〜）
+### 🕒 モードの時間を直すモーダル（22293行〜）
 
-### 🕒 モードの時間を挿入するモーダル（22297行〜）
+### 🕒 モードの時間を挿入するモーダル（22296行〜）
 
-- 22299: `openModeInsert` — 記録し忘れた時間を後から埋めたり、長いモードの途中に別のモードを差し込む。
-- 22312: `renderModeCheckModal` — 🩺 モードの記録の点検：見つかった問題をひとつずつ、どう直すか選ぶ
-- 22383: `renderModeInsertModal`
-- 22471: `openModeTimeEdit`
-- 22480: `renderModeTimeModal`
-- 22610: `renderEditTimerModal`
+- 22298: `openModeInsert` — 記録し忘れた時間を後から埋めたり、長いモードの途中に別のモードを差し込む。
+- 22311: `renderModeCheckModal` — 🩺 モードの記録の点検：見つかった問題をひとつずつ、どう直すか選ぶ
+- 22382: `renderModeInsertModal`
+- 22470: `openModeTimeEdit`
+- 22479: `renderModeTimeModal`
+- 22609: `renderEditTimerModal`
 
-## 起動（22661行〜）
+## 起動（22660行〜）
 
-### 入力画面（モーダル）の外側を押したとき（v15.129）（22694行〜）
+### 入力画面（モーダル）の外側を押したとき（v15.129）（22693行〜）
 
-- 22699: `isTypingEl`
+- 22698: `isTypingEl`
 
-### 入力中は、同期などの裏の描き直しを待つ（v15.129）（22706行〜）
+### 入力中は、同期などの裏の描き直しを待つ（v15.129）（22705行〜）
 
-- 22709: `isEditingNow`
-- 22710: `bgRender`
-- 22768: `updateNowLine` — 現在時刻ラインだけを再描画なしで自動更新（30秒ごと）
+- 22708: `isEditingNow`
+- 22709: `bgRender`
+- 22767: `updateNowLine` — 現在時刻ラインだけを再描画なしで自動更新（30秒ごと）
