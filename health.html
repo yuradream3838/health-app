@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.178"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.179"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -10003,7 +10003,7 @@ function renderCtGatePanel(){
   const cfg=getCtGateCfg(), card=div({className:"card"}); card.setAttribute('data-ctgatepanel','1');
   card.appendChild(div({style:{fontSize:"14px",fontWeight:700,color:"#e2e8f0",marginBottom:"4px"}},"🔁 定期ルーティンのお知らせ"));
   card.appendChild(div({style:{fontSize:"11px",color:"#64748b",marginBottom:"10px",lineHeight:1.7}},"選んだ定期ルーティンは、その日の開始時刻になったら全画面のお知らせを出します（寝支度のお知らせと同じ）。「済ませた（時間計測式は始める）」「延長」「今日は例外（理由を書く）」のどれかを選ぶまで閉じません。開始時刻のある定期ルーティンだけ選べます。"));
-  const list=ctAll();
+  const list=ctAll().filter(c=>!c._adhoc);   // お知らせは決まった回だけ（＋ もう1回の回は除く）
   if(!list.length){ card.appendChild(div({style:{fontSize:"12px",color:"#64748b"}},"定期ルーティンがまだありません。")); return card; }
   const setItem=(uid,pt)=>{ const items=getCtGateCfg().items; items[uid]={...CT_GATE_ITEM_DEFAULT,...(items[uid]||{}),...pt}; saveCtGateCfg(); render(); };
   const off=uid=>{ delete getCtGateCfg().items[uid]; saveCtGateCfg(); render(); };
@@ -15614,9 +15614,16 @@ function ctSlotsOf(ct){ if(!ct||ct.mode!=='timer'||!Array.isArray(ct.extraTimes)
   const dur=(ct.timeH!=null&&ct.endH!=null)?(((ct.endH*60+(ct.endM||0))+(ct.endNextDay?1440:0))-(ct.timeH*60+(ct.timeM||0))):null;   // 1回目と同じ長さ
   return ct.extraTimes.filter(x=>x&&x.timeH!=null).map(x=>{ const st=x.timeH*60+(x.timeM||0); if(!(dur>0)) return {timeH:x.timeH,timeM:x.timeM||0};
     const en=st+dur; return {timeH:x.timeH,timeM:x.timeM||0,endH:Math.floor(en/60)%24,endM:en%60,endNextDay:en>=1440}; }); }
-function ctAll(){ const out=[]; (state.customTodos||[]).forEach(ct=>{ out.push(ct); ctSlotsOf(ct).forEach((x,i)=>out.push({...ct,uid:`${ct.uid}~${i+2}`,_base:ct.uid,_slot:i+2,_slotTime:x,label:`${ct.label||""}（${i+2}回目）`,extraTimes:undefined,
-    ...(ct.labelOverride?{}:{})})); }); return out; }
-function ctBaseUid(uid){ const m=String(uid).match(/^(.*)~\d+$/); if(!m) return uid; const b=(state.customTodos||[]).find(c=>String(c.uid)===m[1]); return b?b.uid:uid; }
+function ctAll(){ const out=[]; (state.customTodos||[]).forEach(ct=>{ out.push(ct); ctSlotsOf(ct).forEach((x,i)=>out.push({...ct,uid:`${ct.uid}~${i+2}`,_base:ct.uid,_slot:i+2,_slotTime:x,label:`${ct.label||""}（${i+2}回目）`,extraTimes:undefined}));
+    // ＋ もう1回（臨時・v15.179）：その日だけ足した回。uid は "元のuid~x1"。足した日（rec.extra）だけ該当する
+    for(let k=1;k<=Math.min(20,Math.floor(+ct.adhocN||0));k++) out.push({...ct,uid:`${ct.uid}~x${k}`,_base:ct.uid,_adhoc:k,label:`${ct.label||""}（臨時${k}）`,extraTimes:undefined}); }); return out; }
+// その日に「＋ もう1回」を足す（時間計測の定期ルーティン）。空いている番号を使い、足りなければ増やす
+function ctAddAdhoc(ct,vd){ const base=ctBaseOf(ct); if(!base) return null; const td=state.todos[vd]||{}; let k=1;
+  while(td[`${base.uid}~x${k}`]&&(td[`${base.uid}~x${k}`].extra||td[`${base.uid}~x${k}`].checked)) k++;
+  if(k>20) return null;
+  if(k>Math.floor(+base.adhocN||0)){ base.adhocN=k; saveCustomTodos(); }
+  const uid=`${base.uid}~x${k}`; setTodo(vd,uid,{...(td[uid]||{}),extra:true,excluded:false}); return uid; }
+function ctBaseUid(uid){ const m=String(uid).match(/^(.*)~x?\d+$/); if(!m) return uid; const b=(state.customTodos||[]).find(c=>String(c.uid)===m[1]); return b?b.uid:uid; }
 function ctBaseOf(ct){ return ct&&ct._base!=null?((state.customTodos||[]).find(c=>c.uid===ct._base)||ct):ct; }
 function ctPerDay(ct){ const n=ct&&ct.mode!=='timer'?Math.floor(+ct.perDay||1):1; return n>=2?Math.min(n,20):1; }
 function ctChecksOf(rec){ return (rec&&Array.isArray(rec.checks))?rec.checks:[]; }
@@ -15685,6 +15692,7 @@ function applyCustomTodoPauses(pauseIds,resumeIds){
 }
 function customTodoDue(ct, ds){
   if(!ct||!ct.startDate)return false;
+  if(ct._adhoc){ const r=(state.todos[ds]||{})[ct.uid]; return !!(r&&(r.extra||r.moved)); }   // ＋ もう1回の回は、足した日だけ（v15.179）
   // 特定日を別の日へ移動してきた臨時オカレンス（moved）は、その日を該当日として扱う
   if((state.todos[ds]||{})[ct.uid]?.moved) return true;
   // 🆕 臨時でやる回（extra・v15.90）：該当日でなくても、その日に1回ぶん足す（チェック・時間計測ができる）
@@ -15948,6 +15956,7 @@ function moveCustomTodoDay(uid, fromDs, toDs){
 // 表示日 vd で対応すべき「回」を返す。当日該当なら当日、そうでなければ直近の未実施回を繰り越す。
 // 完了/除外済みの過去回は繰り越さない（最新回のみ対象）。
 function customTodoOccurrence(ct, vd){
+  if(ct&&ct._adhoc&&!customTodoDue(ct,vd)) return null;   // ＋ もう1回の回は、やらなくても次の日へ繰り越さない（v15.179）
   const recVd=(state.todos[vd]||{})[ct.uid]||{};
   // この日は別の日へ移動済み（movedTo）→ この日にはオカレンスなし
   if(recVd.movedTo) return null;
@@ -16079,6 +16088,7 @@ function customTodoTimeForBase(ct, ds){
   // その日だけの時刻上書き（最優先）
   const _r=(state.todos[ds]||{})[ct.uid];
   if(_r&&_r.timeOverride&&_r.timeOverride.timeH!=null){ const o=_r.timeOverride; return {h:o.timeH,m:o.timeM||0,eh:o.endH,em:o.endM,en:!!o.endNextDay,sn:!!o.startNextDay}; }
+  if(ct._adhoc) return null;   // ＋ もう1回の回は時刻を決めない（v15.179）
   if(ct._slotTime){ const o=ct._slotTime; return {h:o.timeH,m:o.timeM||0,eh:o.endH,em:o.endM,en:!!o.endNextDay,sn:false}; }   // 2回目からの回（v15.177）
   ct=customTodoCfgFor(ct,ds); // 「この日以降」で変えた周期・時刻を反映（過去はそのまま）
   // 直ごとモード：当日のシフトの時刻（その直の中で曜日別の上書きがあれば優先）
@@ -16556,6 +16566,7 @@ function renderOccasional(vd){
     const done = occ && occ.checked;
     const overdue = occ && occ.overdue;
     const excludedToday = occ && occ.excluded;   // 当日該当だが除外中
+    if(ct._adhoc&&!occ) return;   // ＋ もう1回の回は、足した日だけ並べる（v15.179）
     const paused = ctPausedNow(ct);
     if(sel){
       // 選んでいる間は、チェック欄と名前だけ（完了・除外・編集は出さない）。行のどこを押しても切り替わる
@@ -16653,6 +16664,13 @@ function renderOccasional(vd){
       xu.setAttribute('data-ctextraoff',String(ct.uid));
       xu.addEventListener('click',(()=>{const id=ct.uid;return()=>{ const cur={...((state.todos[vd]||{})[id]||{})}; delete cur.extra; setTodo(vd,id,cur); render(); };})());
       row.appendChild(xu);
+    }
+    // ＋ もう1回（v15.179）：時間計測の定期ルーティンで、その日の回があるとき、臨時でもう1回ぶん足す
+    if(occ&&isTimer&&ct._base==null&&occ.dueDate===vd){
+      const mb=btn({style:{background:"#0ea5e914",border:"1px solid #0ea5e9",borderRadius:"6px",color:"#38bdf8",cursor:"pointer",fontSize:"10px",padding:"3px 7px",flexShrink:0,fontWeight:600},title:"この日にもう1回やる"},"＋ もう1回");
+      mb.setAttribute('data-ctadhoc',String(ct.uid));
+      mb.addEventListener('click',(()=>{const c2=ct,l=ct.label;return()=>{ if(ctAddAdhoc(c2,vd)) showToast(`🆕 ${l||"定期ルーティン"}をもう1回入れました`); else showToast("⚠ これ以上は足せません（1日20回まで）"); render(); };})());
+      row.appendChild(mb);
     }
     if(active&&!done&&!_isExtra){
       const ex=btn({style:{background:"transparent",border:"1px solid #334155",borderRadius:"6px",color:"#64748b",cursor:"pointer",fontSize:"10px",padding:"3px 7px",flexShrink:0},title:"この回を除外"},"除外");
@@ -22232,6 +22250,7 @@ function renderCustomTodoModal(){
         { const _ms=ctShowModes(m0); if(_ms.length) data.showModes=[..._ms]; }   // 🕒 表示するモード（v15.108）
         if(data.mode==='timer'&&Array.isArray(m0.extraTimes)&&m0.extraTimes.length) data.extraTimes=m0.extraTimes.filter(x=>x&&x.timeH!=null).map(x=>({timeH:x.timeH,timeM:x.timeM||0}));   // 🔁 1日に何度も（v15.177）
         if(data.mode!=='timer'&&Math.floor(+m0.perDay||1)>=2) data.perDay=Math.min(20,Math.floor(+m0.perDay));
+        if(Math.floor(+m0.adhocN||0)>0) data.adhocN=Math.floor(+m0.adhocN);   // ＋ もう1回で足した回の数（消すと前の臨時の記録が見えなくなる）
         if(m0.showEnds) data.showEnds=true;   // ⏳ 開始と終了だけ表示（v15.123）
         if(m0.uid){
           const prev=(state.customTodos||[]).find(x=>x.uid===m0.uid);
