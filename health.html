@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.174"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.175"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -5204,6 +5204,7 @@ function autoSwitchModeFor(key,what){ try{ if(!key||!lifeModeDef(key)||state.sle
   // 睡眠前（寝支度を始めた時刻の記録）・朝・飲み／外飲（体調ロック・飲む理由）など、入口のあるモードは画面から入る（v15.173）
   if(d.screen||(typeof LOCK_MODES!=="undefined"&&LOCK_MODES.includes(key))){ openLifeMode(key); return true; }
   switchLifeMode(key);
+  try{ updateHeaderDynamic(); }catch(_){}   // 帯の名前・色もすぐ新しいモードに（記録の保存で先に描き直していると、時間だけ新しくなって見えた）（v15.175）
   setTimeout(()=>showToast(`${d.icon} ${what?what+"：":""}${d.label}モードに切り替えました`,d.color),0); return true; }catch(_){ return false; } }
 // 紐づくモードが複数あるときは、どれにするか選ぶ（v15.172）。1つなら今までどおりすぐ切り替える
 function autoSwitchModeAmong(keys,what){ const ms=(keys||[]).filter(k=>lifeModeDef(k));
