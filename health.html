@@ -309,7 +309,7 @@ function renderStorageAlertModal(){
   bg.appendChild(m);return bg;
 }
 // ═══════════════════════════════════════════════════
-const APP_VERSION = "15.180"; // ★バージョンはここ1箇所を変更すれば全体に反映される
+const APP_VERSION = "15.181"; // ★バージョンはここ1箇所を変更すれば全体に反映される
 const STORAGE_KEY = "health_v2";
 // ── AIプロキシ設定（★キー変更はここ1箇所。公開配信のためキーは露出前提。
 //    実際の防御は api.php 側の Origin/Referer 制限＋レート制限で行うこと）──
@@ -12078,10 +12078,14 @@ function planRefPassed(ev, vd, endMin){
   const e=(endMin!=null?endMin:((ev.endH||0)*60+(ev.endM||0)));
   return nowMin>=e;
 }
+// 📨 提案の予定を「仮予定」として出す（v15.181）：反映待ちの提案の schedule.add（すでにあるものは除く）。表示だけで保存しない。押すと提案カードへ
+function propTentativeEvents(vd){ const out=[]; try{ propItems().good.forEach(x=>x.v.ops.forEach((o,oi)=>{ if(!o||o.dup||!o.op||o.op.type!=="schedule.add"||o.op.date!==vd) return; const e=o.op.entry;
+    out.push({title:`📨 仮：${e.title}`,startH:e.startH,startM:e.startM,endH:e.endH,endM:e.endM,allDay:!!e.allDay,color:propPickedColor(x.id,oi)||e.color||EV_DEFAULT,note:e.note||"",tentative:true,propId:x.id}); })); }catch(_){} return out; }
 // ── 日スケジュール（予定 vs 実際・0〜24時） ──
 function renderDaySchedule(vd,ds,isToday){
   const wrap=div({});
-  const allEv=getEventsForDate(vd);
+  const _tent=propTentativeEvents(vd);
+  const allEv=[...getEventsForDate(vd),..._tent];
   const prevEv=getEventsForDate(addDays(vd,-1)).filter(e=>!e.allDay); // 前日始まりの日跨ぎ予定
   const events=[
     ...allEv.filter(e=>!e.allDay).map(crossOwnerSeg).filter(Boolean),  // 当日分（日跨ぎは末尾までクリップ）
@@ -12202,6 +12206,8 @@ function renderDaySchedule(vd,ds,isToday){
       });
       allDayEvents.forEach(ev=>{
         const c=ev.color||EV_DEFAULT;
+        if(ev.tentative){ const tc=div({style:{display:"flex",alignItems:"center",gap:"6px",padding:"6px 10px",background:c+"22",border:`1px dashed ${c}`,borderRadius:"6px",marginBottom:"4px",cursor:"pointer"}},[div({style:{flex:1,fontSize:"13px",fontWeight:600,color:"#e2e8f0"}},ev.title+(ev.note?" 📝":""))]);
+          tc.setAttribute('data-tentative',ev.propId); tc.addEventListener("click",()=>hdrPropTap()); ad.appendChild(tc); return; }   // 📨 仮予定（v15.181）
         const mdBadge=ev._mdCount?`📆${ev._mdIndex}/${ev._mdCount}日目 `:"";
         const mdArrow=ev._mdCount?(ev._mdIndex===1?" →":ev._mdLast?"← ":"↔ "):"";
         // 参照するだけの終日予定は、その日を過ぎたらグレーに
@@ -12412,10 +12418,11 @@ function renderDaySchedule(vd,ds,isToday){
       const blockOpacity = (blockDone||refPassed)?0.4:1;
       const block=div({style:{
         position:"absolute",top:`${Math.max(0,top)}px`,left,width,
-        height:`${height}px`,background:color,border:`1px solid ${color}`,
+        height:`${height}px`,background:ev.tentative?color+"26":color,border:ev.tentative?`1px dashed ${color}`:`1px solid ${color}`,
         borderRadius:"5px",padding:"1px 5px",opacity:blockOpacity,
         overflow:"hidden",cursor:onTap?"pointer":"default",zIndex:3,boxSizing:"border-box"
       }});
+      if(ev.tentative) block.setAttribute('data-tentative',ev.propId);   // 📨 仮予定（v15.181）
       // 完了の目印（右上に小さな✓）。参照するだけの予定は完了しないので出さない（先頭の👀が目印）
       if(blockDone) block.appendChild(div({style:{position:"absolute",top:"1px",right:"2px",fontSize:"9px",lineHeight:1,color:tcol,opacity:0.9,fontWeight:700}},"✓"));
       // タイトルは折り返し＋高さに応じて行数をクランプ。入り切らないときは字を小さくして表示量を増やす（最小8px）
@@ -12466,6 +12473,7 @@ function renderDaySchedule(vd,ds,isToday){
   });
   tl.appendChild(tapLayer);
   blockArea(events,"plan",EV_DEFAULT,ev=>{
+    if(ev.tentative){ hdrPropTap(); return; }   // 📨 仮予定 → 提案カードへ（v15.181）
     if(ev._tail){ state.viewDate=addDays(vd,-1); render(); return; } // 前日の予定 → 前日へ移動して編集
     if(ev.customTodo){ state.planCustomTodo={uid:ev.ctUid,label:ev.ctLabel||ev.title,vd:ev.ctDate||vd}; state.modal="planCustomTodo"; render(); return; }
     if(ev.isPattern){ openPatternEdit(ev,vd); return; }

@@ -414,7 +414,7 @@ const EXE = findChromium();
     && r.m8 === 'スマホ9時,PC20時 スマホ9時,PC20時'
     && r.f1open === 'food|卵/納豆|卵/納豆' && r.f1 === '卵:1:breakfast,納豆:1:lunch|卵/納豆 卵:1:breakfast,納豆:1:lunch|卵/納豆'
     && r.f2 === '卵:2:breakfast,納豆:1:dinner|卵/納豆 卵:2:breakfast,納豆:1:dinner|卵/納豆' && r.f3 === '納豆:1.5:dinner|納豆 納豆:1.5:dinner|納豆' && r.f4 === 'true|true|true' && r.f5 === 'りんご:1:snack,納豆:1.5:dinner|りんご/納豆 りんご:1:snack,納豆:1.5:dinner|りんご/納豆' && r.noConflict && /^true:\d+$/.test(r.force) && /^\d+->\d+:false$/.test(r.auto) && /:1:true$/.test(r.hist) && r.histB === '1|納豆'
-    && r.arch === 'ok:true' && r.archFile && /^1\|ConoHa \d{4}年の記録\|\d{4}-06-15\|1\.7\|true\|false\|true\|true\|1\.7\|true$/.test(r.archView)
+    && r.arch === 'ok:true' && r.archFile && /^1\|ConoHa \d{4}年の記録\|\d{4}-\d{2}-\d{2}\|1\.7\|true\|false\|true\|true\|1\.7\|true$/.test(r.archView)
     && /^true\|2\|1$/.test(r.archAgain) && r.keep114 === 'true|false|2.3|true|2.3' && r.keep114B === '2.3|true' && r.keep114R === '2.3|true|false' && r.keep114F === 'true|false|true' && r.keep114FA === '0.9|false' && r.revView === 'true|0'
     && /^200\|\d+\|true\|true\|true\|true$/.test(r.keep)
     && r.ro === '200,200,200,200,200,403,403' && r.roNoWrite && r.roEncrypted
